@@ -1,0 +1,19 @@
+[package]
+name = "smartertv"
+description = "SmarterTV, makes any non smart TV smarter"
+authors = ["Vi+ <vitaliyy@gmail.com>"]
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+argh = "0.1"
+serde_json = "1.0"
+libmpv = "2.0"
+async-trait = "0.1"
+failure = "0.1"
+notify = "8.0"
+warp = { version = "0.3", features = ["tls"] }
+tokio = { version = "1.0", features = ["full"] }
+rustls = "0.23"

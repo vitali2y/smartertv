@@ -1,0 +1,79 @@
+//- doctype html
+html(lang="en")
+  head
+    meta(http-equiv='Content-Type', content='text/html; charset=UTF-8')
+    title SmarterTV vSMARTERTV_VERSION
+    meta(name='viewport', content='width=device-width, initial-scale=1.0, shrink-to-fit=no')
+    meta(http-equiv='x-ua-compatible', content='ie=edge')
+    meta(name='description', content='SmarterTV')
+    meta(name='version', content='vSMARTERTV_VERSION')
+
+    //- link(rel='shortcut icon', href='/favicon.ico')
+    link(rel='stylesheet', href='/spectre.css')
+    script(src="/simulacra.js")
+    script(src="/viui.js")
+    style.
+      .btn {
+        background: black;
+        color: white;
+        border-color: black;
+      }
+      .panel {
+        border: unset;
+      }
+      [class~="col-"], .column {
+        padding-left: 0;
+      }
+
+  body
+    #app-panel
+      #el-panel
+        template#tmpl-panel
+          .container
+            .columns(style="margin-top: 20px;")
+              .column.col-1.col-sm-1
+              .column.panel.col-10.col-sm-10(style="text-align: center;")
+                svg(width="300" height="300" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg")
+                  //- violet border ring
+                  circle(cx="100" cy="100" r="65" fill="#8A2BE2" stroke="white" stroke-width="5")
+
+                  //- outer black ring
+                  circle(cx="100" cy="100" r="60" fill="black" stroke="white" stroke-width="2")
+                  
+                  //- Directional buttons with uniform arrow size
+                  circle(cx="100" cy="50" r="20" fill="black" stroke="white" stroke-width="2")
+                  text.up(x="92" y="55" font-size="16" fill="white") ▲
+                  
+                  circle(cx="100" cy="150" r="20" fill="black" stroke="white" stroke-width="2")
+                  text.down(x="92" y="155" font-size="16" fill="white") ▼
+                  
+                  circle(cx="50" cy="100" r="20" fill="black" stroke="white" stroke-width="2")
+                  text.left(x="44" y="105" font-size="16" fill="white") ◄
+                  
+                  circle(cx="150" cy="100" r="20" fill="black" stroke="white" stroke-width="2")
+                  text.right(x="144" y="105" font-size="16" fill="white") ►
+                  
+                  //- center OK button inside the circle
+                  circle(cx="100" cy="100" r="25" fill="black" stroke="white" stroke-width="2")
+                  text.ok(x="88" y="105" font-size="16" fill="white") OK
+
+              .column.col-1.col-sm-1
+                .dropdown.dropdown-right
+                  button.btn.dropdown-toggle(tabindex="0") &#9776;
+                    i.icon.icon-caret
+                  ul.menu.text-left
+                    li.menu-item
+                      a.content(href="#") 🧷 Content
+                    li.menu-item
+                      a.setup(href="#") ⚙️ Setup
+                    li.menu-item
+                      a.about(href="#") ℹ️ About
+
+
+            .columns(style="margin-top: 20px;")
+              .column.col-6.col-sm-6
+                button.vol_down.btn.float-right &#128265;
+              .column.col-6.col-sm-6
+                button.vol_up.btn &#128266;
+
+    script(src='/bundle.js')
