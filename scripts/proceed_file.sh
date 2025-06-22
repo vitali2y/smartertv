@@ -2,6 +2,7 @@
 
 PUBLIC="cordova/www"
 ASSETS="cordova/assets"
+TARGET="target/debug/smartertv"
 
 proceed_file()
 {
@@ -26,9 +27,10 @@ proceed_file()
             FILE_NAME_WO_EXT=$(basename -s .pug $FILE_NAME)
             CMD="pug < $FILE_NAME > $PUBLIC/$FILE_NAME_WO_EXT.html"
             echo $CMD; eval $CMD
+            sed -i "s/SMARTERTV_VERSION/$($TARGET -v)/g" public/$FILE_NAME_WO_EXT.html
         ;;
         "rs"|"toml"|"sql")
-            # pkill -f '^target/debug/smartertv' &> /dev/null
+            # pkill -f '^$TARGET' &> /dev/null
             cargo check && RUST_LOG=debug cargo run
         ;;
         *)

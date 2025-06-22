@@ -1,0 +1,8 @@
+[Unit]
+Description=SmarterTV
+
+[Service]
+ExecStart=/home/smartertv/smartertv/smartertv.sh
+
+[Install]
+WantedBy=multi-user.target
