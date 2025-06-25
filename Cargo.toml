@@ -2,7 +2,7 @@
 name = "smartertv"
 description = "SmarterTV, makes any non smart TV smarter"
 authors = ["Vi+ <vitaliyy@gmail.com>"]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -21,9 +21,11 @@ libmpv = "2.0"
 
 # next used for examples only
 url = "2.2"
+anyhow = "1.0"
+futures = "0.3.0"
 reqwest = { version = "0.11", features = ["blocking"] }
 http-mitm-proxy = "0.15"
-anyhow = "*"
 hyper = "1.6"
-moka = "*"
-rcgen = "*"
+moka = "0.12"
+rcgen = "0.13"
+tempfile = "3.3"

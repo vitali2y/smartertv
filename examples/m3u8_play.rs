@@ -1,3 +1,7 @@
+//
+// Util for playing .m3u8
+//
+
 use std::{
     error::Error,
     process::{Command, exit},
