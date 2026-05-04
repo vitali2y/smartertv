@@ -1,6 +1,2 @@
-.DS_Store
-/target/
-/arena/
-Cargo.lock
-cert.pem
-key.pem
+server/target/
+client/webext/icons

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="37.265877mm"
+   height="40.216671mm"
+   viewBox="0 0 37.265876 40.216671"
+   version="1.1"
+   id="svg213"
+   inkscape:version="1.2.2 (b0a8486541, 2022-12-01)"
+   sodipodi:docname="smartertv.svg"
+   inkscape:export-filename="smartertv-orange-updated-inkscape-favicon2.png"
+   inkscape:export-xdpi="96"
+   inkscape:export-ydpi="96"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview215"
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1.0"
+     inkscape:showpageshadow="false"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="false"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     showgrid="false"
+     inkscape:zoom="5.9223907"
+     inkscape:cx="52.090451"
+     inkscape:cy="74.209896"
+     inkscape:window-width="1920"
+     inkscape:window-height="1008"
+     inkscape:window-x="0"
+     inkscape:window-y="40"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1"
+     shape-rendering="auto"
+     showborder="true"
+     borderlayer="true" />
+  <defs
+     id="defs210" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(-36.976862,-31.086084)">
+    <!-- TV body -->
+    <rect
+       x="39.317738"
+       y="31.086084"
+       width="34.924999"
+       height="37.041668"
+       rx="4.7624998"
+       fill="#000000"
+       id="rect217"
+       style="stroke-width:0.264583" />
+    <!-- TV screen -->
+    <rect
+       x="44.609409"
+       y="36.377747"
+       width="24.341667"
+       height="26.458334"
+       rx="2.6458333"
+       fill="#ffd380"
+       id="rect219"
+       style="stroke-width:0.264583;fill:#80d3ff;fill-opacity:1" />
+    <!-- TV feet -->
+    <rect
+       x="44.609409"
+       y="68.127754"
+       width="5.2916665"
+       height="3.175"
+       rx="0.79374999"
+       fill="#000000"
+       id="rect221"
+       style="stroke-width:0.264583" />
+    <rect
+       x="63.659397"
+       y="68.127754"
+       width="5.2916665"
+       height="3.175"
+       rx="0.79374999"
+       fill="#000000"
+       id="rect223"
+       style="stroke-width:0.264583" />
+    <!-- Orange fruit -->
+    <circle
+       cx="46.766445"
+       cy="49.731682"
+       r="8.9958334"
+       fill="#ff8531"
+       stroke="#000000"
+       stroke-width="1.5875"
+       id="circle225" />
+    <!-- Leaf -->
+    <path
+       d="m 37.729322,39.38478 c 3.617391,-3.79919 7.234778,-3.039353 9.301862,1.519676 -3.617395,3.799187 -7.234782,3.039359 -9.301862,-1.519676 z"
+       fill="#2e7d32"
+       stroke="#000000"
+       stroke-width="1.25325"
+       id="path227" />
+  </g>
+</svg>

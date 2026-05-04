@@ -1,0 +1,55 @@
+doctype html
+html
+  head
+    meta(charset='utf-8')
+    title SmarterTV
+    meta(name='viewport', content='width=device-width,initial-scale=1')
+    link(rel='stylesheet', href='panel.css')
+    script(src='baza.js')
+    script(src='../api.js')
+    script(src='panel.js')
+
+  body
+    //- main screen
+    #panel
+      button.settings-btn(type='button', data-action='setup') ⚙
+      .form-row
+        .panel-container
+          .panel
+            button.panel-button.panel-up(type='button', data-action='panelUp') ▲
+            button.panel-button.panel-down(type='button', data-action='panelDown') ▼
+            //- button.panel-button.panel-left(type='button', data-action='panelLeft') ▲
+            //- button.panel-button.panel-right(type='button', data-action='panelRight') ▲
+            //- TODO: how to make both ◁ and ▷ icons not transparent, i. e. similar to ▲ and ▼ ? 
+            button.panel-button.panel-left(type='button', data-action='panelLeft') ◁
+            button.panel-button.panel-right(type='button', data-action='panelRight') ▷
+            //- button.panel-button.panel-left(type='button', data-action='panelLeft') ◄
+            //- button.panel-button.panel-right(type='button', data-action='panelRight') ►
+            button.panel-center(type='button', data-action='panelOk') ◉
+
+      //- volume control
+      .volume-control
+        .form-row
+          button.volume-btn(type='button', data-action='volumeUp') +
+          button.volume-btn(type='button', data-action='volumeDown') -
+
+    //- setup screen
+    #setup
+      .form-row
+        label Cast URL
+        input(type='text', baza-bind='castIP', placeholder='192.168.10.10')
+      .form-row
+        label Cast Port
+        input(type='text', baza-bind='castPort', placeholder='55025')
+      .form-row
+        label URL Pattern
+        input(type='text', baza-bind='urlPattern', placeholder='index-v1-a1.m3u8')
+      .form-row.button-row
+        button.return-btn(type='button', data-action='setupBack') ▼
+        button.return-btn(type='button', data-action='intercept') ⏏
+
+    //- info screen
+    #info
+      h2 Info
+      p(baza-bind='infoMsg')
+      button.return-btn(type='button', data-action='infoBack') ▼

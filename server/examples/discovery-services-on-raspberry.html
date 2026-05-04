@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmarterTV Discovery Client</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        h1, h2 {
+            color: #333;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .service-item {
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+            background-color: #f9f9f9;
+        }
+        .service-item.connected {
+            border-color: #28a745;
+            background-color: #d4edda;
+        }
+        .log {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            padding: 10px;
+            border-radius: 4px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+        .status {
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .status.success { background-color: #d4edda; color: #155724; }
+        .status.error { background-color: #f8d7da; color: #721c24; }
+        .status.info { background-color: #d1ecf1; color: #0c5460; }
+        .channels {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .channel {
+            padding: 10px;
+            background-color: #e9ecef;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .channel:hover {
+            background-color: #dee2e6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SmarterTV Discovery Client</h1>
+        <p>This client discovers SmarterTV services on your local network using mDNS and UDP broadcast.</p>
+        
+        <div id="https-warning" style="display: none; background-color: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 4px; margin-bottom: 15px;">
+            <strong>⚠️ HTTPS-Only Mode Detected</strong>
+            <p>Firefox is blocking HTTP requests. To fix this:</p>
+            <ol style="margin: 10px 0; padding-left: 20px;">
+                <li>Go to Firefox Settings → Privacy & Security</li>
+                <li>Scroll to "HTTPS-Only Mode"</li>
+                <li>Select "Don't enable HTTPS-Only Mode" or add exception for .local domains</li>
+            </ol>
+            <p>Or click "Continue to HTTP Site" when prompted.</p>
+        </div>
+        
+        <div>
+            <button onclick="discoverViaMDNS()">Discover via mDNS</button>
+            <button onclick="discoverViaUDP()">Discover via UDP Broadcast</button>
+            <button onclick="manualConnect()">Manual Connect</button>
+            <button onclick="clearLog()">Clear Log</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>Discovered Services</h2>
+        <div id="services"></div>
+    </div>
+
+    <div class="container">
+        <h2>Service Control</h2>
+        <div id="control-panel" style="display: none;">
+            <button onclick="getChannels()">Get Channels</button>
+            <button onclick="sendCommand('power_on')">Power On</button>
+            <button onclick="sendCommand('power_off')">Power Off</button>
+            <button onclick="sendCommand('volume_up')">Volume Up</button>
+            <button onclick="sendCommand('volume_down')">Volume Down</button>
+        </div>
+        <div id="channels"></div>
+    </div>
+
+    <div class="container">
+        <h2>Log</h2>
+        <div id="log" class="log"></div>
+    </div>
+
+    <script>
+        let discoveredServices = new Map();
+        let currentService = null;
+        let udpSocket = null;
+
+        function log(message, type = 'info') {
+            const logElement = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = `[${timestamp}] ${message}\n`;
+            logElement.textContent += logEntry;
+            logElement.scrollTop = logElement.scrollHeight;
+            console.log(message);
+        }
+
+        function clearLog() {
+            document.getElementById('log').textContent = '';
+        }
+
+        function updateServicesDisplay() {
+            const servicesElement = document.getElementById('services');
+            servicesElement.innerHTML = '';
+
+            if (discoveredServices.size === 0) {
+                servicesElement.innerHTML = '<p>No services discovered yet.</p>';
+                return;
+            }
+
+            discoveredServices.forEach((service, key) => {
+                const serviceDiv = document.createElement('div');
+                serviceDiv.className = `service-item ${service.connected ? 'connected' : ''}`;
+                serviceDiv.innerHTML = `
+                    <h3>${service.service_name} (${service.ip_address}:${service.port})</h3>
+                    <p><strong>Version:</strong> ${service.version}</p>
+                    <p><strong>Device ID:</strong> ${service.device_id}</p>
+                    <p><strong>Capabilities:</strong> ${service.capabilities ? service.capabilities.join(', ') : 'N/A'}</p>
+                    <div class="status ${service.connected ? 'success' : 'info'}">
+                        ${service.connected ? 'Connected' : 'Discovered'}
+                    </div>
+                    <button onclick="connectToService('${key}')">
+                        ${service.connected ? 'Reconnect' : 'Connect'}
+                    </button>
+                    <button onclick="testService('${key}')">Test API</button>
+                `;
+                servicesElement.appendChild(serviceDiv);
+            });
+        }
+
+        async function discoverViaMDNS() {
+            log('Attempting mDNS discovery...');
+            
+            // First try: Ask user for hostname
+            const customHostname = prompt('Enter the hostname of your device (without .local):', 'greenwin');
+            
+            const hostnames = [];
+            
+            if (customHostname) {
+                hostnames.push(`${customHostname}.local`);
+            }
+            
+            // Add common defaults
+            hostnames.push(
+                'smartertv.local',
+                'raspberrypi.local',
+                'rpi4.local',
+                'rpi.local',
+                'pi.local',
+                'greenwin.local'
+            );
+
+            log(`Will try ${hostnames.length} hostname(s)...`);
+
+            let found = false;
+            for (const hostname of hostnames) {
+                try {
+                    log(`Trying http://${hostname}:8081...`);
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 2000);
+                    
+                    const response = await fetch(`http://${hostname}:8081/info`, {
+                        method: 'GET',
+                        mode: 'cors',
+                        signal: controller.signal
+                    });
+                    
+                    clearTimeout(timeoutId);
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        if (data.data) {
+                            const service = data.data;
+                            service.connected = true;
+                            const key = `${service.ip_address}:${service.port}`;
+                            discoveredServices.set(key, service);
+                            log(`✅ Found SmarterTV service at ${hostname}`);
+                            found = true;
+                            updateServicesDisplay();
+                            break;
+                        }
+                    }
+                } catch (error) {
+                    // Check if it's an HTTPS-only mode issue
+                    if (error.message && error.message.includes('NetworkError')) {
+                        log(`❌ ${hostname}: Network error (possible HTTPS-Only Mode blocking HTTP)`);
+                        document.getElementById('https-warning').style.display = 'block';
+                    }
+                    // Silently skip other failed attempts
+                }
+            }
+            
+            if (!found) {
+                log('❌ No services found via mDNS hostnames');
+                log('💡 Tip: Your device hostname should match what you entered');
+                log('💡 Or try "Discover via UDP Broadcast" for automatic IP detection');
+            }
+        }
+
+        async function discoverViaUDP() {
+            log('Starting network scan for SmarterTV services...');
+            log('This will check common IP addresses on your network');
+            
+            // Try to detect network range
+            const userIP = prompt('Enter your network range (e.g., 192.168.1 or 192.168.0):', '192.168.1');
+            if (!userIP) {
+                log('❌ Network scan cancelled');
+                return;
+            }
+            
+            await scanIPRange(userIP);
+        }
+
+        async function getCurrentIP() {
+            try {
+                // This is a workaround to get approximate network info
+                const pc = new RTCPeerConnection({iceServers: []});
+                const dc = pc.createDataChannel('');
+                
+                return new Promise((resolve) => {
+                    pc.onicecandidate = (ice) => {
+                        if (ice && ice.candidate) {
+                            const match = ice.candidate.candidate.match(/([0-9]{1,3}(\.[0-9]{1,3}){3})/);
+                            if (match) {
+                                resolve(match[1]);
+                            }
+                        }
+                    };
+                    pc.createOffer().then(offer => pc.setLocalDescription(offer));
+                    
+                    setTimeout(() => resolve(null), 3000);
+                });
+            } catch (error) {
+                log(`Error getting current IP: ${error.message}`);
+                return null;
+            }
+        }
+
+        async function scanIPRange(networkBase) {
+            log(`Scanning ${networkBase}.1-254 for SmarterTV services...`);
+            log('This may take 30-60 seconds...');
+            
+            const promises = [];
+            let foundCount = 0;
+            
+            // Scan in batches to avoid overwhelming the browser
+            const batchSize = 20;
+            for (let start = 1; start <= 254; start += batchSize) {
+                const batch = [];
+                for (let i = start; i < start + batchSize && i <= 254; i++) {
+                    const ip = `${networkBase}.${i}`;
+                    batch.push(checkServiceAtIP(ip).then(found => {
+                        if (found) {
+                            foundCount++;
+                            log(`✅ Found service at ${ip}`);
+                        }
+                    }));
+                }
+                await Promise.allSettled(batch);
+                
+                // Update progress
+                const progress = Math.min(100, Math.round((start + batchSize) / 254 * 100));
+                log(`Progress: ${progress}% (${start + batchSize}/254 IPs checked)`);
+            }
+            
+            if (foundCount > 0) {
+                log(`✅ Scan complete! Found ${foundCount} service(s)`);
+            } else {
+                log('❌ Scan complete. No services found.');
+                log('💡 Make sure the service is running and firewall allows connections');
+            }
+            updateServicesDisplay();
+        }
+
+        async function checkServiceAtIP(ip) {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 1500);
+                
+                const response = await fetch(`http://${ip}:8081/info`, {
+                    method: 'GET',
+                    mode: 'cors',
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.data && data.data.service_name === 'SmarterTV') {
+                        const service = data.data;
+                        service.connected = true;
+                        const key = `${service.ip_address}:${service.port}`;
+                        discoveredServices.set(key, service);
+                        return true;
+                    }
+                }
+            } catch (error) {
+                // Silently ignore connection failures during scanning
+            }
+            return false;
+        }
+
+        function manualConnect() {
+            const ip = prompt('Enter IP address of SmarterTV service:', '192.168.1.100');
+            if (ip) {
+                checkServiceAtIP(ip).then(() => {
+                    updateServicesDisplay();
+                });
+            }
+        }
+
+        async function connectToService(key) {
+            const service = discoveredServices.get(key);
+            if (!service) return;
+
+            try {
+                log(`Connecting to ${service.service_name} at ${service.ip_address}:${service.port}`);
+                const response = await fetch(`http://${service.ip_address}:${service.port}/health`);
+                
+                if (response.ok) {
+                    service.connected = true;
+                    currentService = service;
+                    document.getElementById('control-panel').style.display = 'block';
+                    log(`✅ Connected to ${service.service_name}`);
+                } else {
+                    service.connected = false;
+                    log(`❌ Failed to connect to ${service.service_name}`);
+                }
+            } catch (error) {
+                service.connected = false;
+                log(`❌ Connection error: ${error.message}`);
+            }
+            
+            updateServicesDisplay();
+        }
+
+        async function testService(key) {
+            const service = discoveredServices.get(key);
+            if (!service) return;
+
+            try {
+                log(`Testing API endpoints for ${service.service_name}...`);
+                
+                const endpoints = ['/health', '/info', '/channels'];
+                for (const endpoint of endpoints) {
+                    const response = await fetch(`http://${service.ip_address}:${service.port}${endpoint}`);
+                    if (response.ok) {
+                        const data = await response.json();
+                        log(`✅ ${endpoint}: ${data.status}`);
+                    } else {
+                        log(`❌ ${endpoint}: ${response.status}`);
+                    }
+                }
+            } catch (error) {
+                log(`❌ Test failed: ${error.message}`);
+            }
+        }
+
+        async function getChannels() {
+            if (!currentService) {
+                log('No service connected');
+                return;
+            }
+
+            try {
+                const response = await fetch(`http://${currentService.ip_address}:${currentService.port}/channels`);
+                const data = await response.json();
+                
+                if (data.status === 'success' && data.data.channels) {
+                    displayChannels(data.data.channels);
+                    log(`✅ Retrieved ${data.data.channels.length} channels`);
+                } else {
+                    log('❌ Failed to get channels');
+                }
+            } catch (error) {
+                log(`❌ Error getting channels: ${error.message}`);
+            }
+        }
+
+        function displayChannels(channels) {
+            const channelsDiv = document.getElementById('channels');
+            channelsDiv.innerHTML = '<h3>Available Channels</h3><div class="channels"></div>';
+            
+            const channelsContainer = channelsDiv.querySelector('.channels');
+            channels.forEach(channel => {
+                const channelDiv = document.createElement('div');
+                channelDiv.className = 'channel';
+                channelDiv.innerHTML = `
+                    <strong>${channel.number}</strong> - ${channel.name}
+                `;
+                channelDiv.onclick = () => switchChannel(channel);
+                channelsContainer.appendChild(channelDiv);
+            });
+        }
+
+        async function switchChannel(channel) {
+            await sendCommand('change_channel', { channel_id: channel.id, channel_number: channel.number });
+        }
+
+        async function sendCommand(command, params = {}) {
+            if (!currentService) {
+                log('No service connected');
+                return;
+            }
+
+            try {
+                const payload = { command, params, timestamp: new Date().toISOString() };
+                log(`Sending command: ${command}`);
+                
+                const response = await fetch(`http://${currentService.ip_address}:${currentService.port}/control`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+                if (data.status === 'success') {
+                    log(`✅ Command executed: ${command}`);
+                } else {
+                    log(`❌ Command failed: ${data.message}`);
+                }
+            } catch (error) {
+                log(`❌ Error sending command: ${error.message}`);
+            }
+        }
+
+        // Initialize
+        log('SmarterTV Discovery Client initialized');
+        log('Click "Discover via mDNS" to find services automatically');
+        log('Or use "Manual Connect" if you know the IP address');
+        log('');
+        log('⚠️ Note: If using Firefox with HTTPS-Only Mode enabled:');
+        log('   - Disable it in Settings → Privacy & Security → HTTPS-Only Mode');
+        log('   - Or click "Continue to HTTP Site" when prompted');
+        log('   - Local services use HTTP (not HTTPS) on port 8081');
+    </script>
+</body>
+</html>

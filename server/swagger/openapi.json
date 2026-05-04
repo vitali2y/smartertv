@@ -1,0 +1,370 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "smartertv",
+    "description": "SmarterTV makes any non smart TV smarter",
+    "contact": {
+      "name": "Vi+",
+      "email": "vitaliyy@gmail.com"
+    },
+    "license": {
+      "name": ""
+    },
+    "version": "0.4.0"
+  },
+  "servers": [
+    {
+      "url": "http://192.168.10.10:55025",
+      "description": "Local SmarterTV server"
+    }
+  ],
+  "paths": {
+    "/channel/{direction}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "change_channel",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "path",
+            "description": "Change channel of current set (1 = next, 0 = prev)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Navigate Channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/config": {
+      "get": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "get_config",
+        "responses": {
+          "200": {
+            "description": "Get live configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Config"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/pause/{pause}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "pause",
+        "parameters": [
+          {
+            "name": "pause",
+            "in": "path",
+            "description": "0 = pause, 1 = unpause",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Toggle pause",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/play/{url}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "play",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "path",
+            "description": "Media m3u8 URL to play",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Start playback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seek/{seek}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "seek",
+        "parameters": [
+          {
+            "name": "seek",
+            "in": "path",
+            "description": "Seek direction (1 = +10s, 0 = -10s)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seek",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/set/{direction}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "change_set",
+        "parameters": [
+          {
+            "name": "direction",
+            "in": "path",
+            "description": "Change set of channels (1 = next, 0 = prev)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Navigate Set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/volume/{volume}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "set_volume",
+        "parameters": [
+          {
+            "name": "volume",
+            "in": "path",
+            "description": "Volume direction (1 = +10, 0 = -10)",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Set volume",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiResponse": {
+        "type": "object",
+        "description": "Standard API response",
+        "properties": {
+          "code": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Response code (0 = success)",
+            "example": 0
+          }
+        }
+      },
+      "Config": {
+        "type": "object",
+        "required": [
+          "version",
+          "channels",
+          "channel_set_names"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "2D array of channels: channels[set_index][channel_index]"
+          },
+          "channel_set_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the channel sets (e.g. [\"local\", \"english\", \"nature\"])"
+          }
+        }
+      },
+      "NavigationParams": {
+        "type": "object",
+        "description": "Parameters for /navigation endpoint",
+        "properties": {
+          "direction": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Navigation direction (1 = next channel, 0 = prev channel)"
+          }
+        }
+      },
+      "PauseParams": {
+        "type": "object",
+        "description": "Parameters for /pause endpoint",
+        "properties": {
+          "pause": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Pause state: 0 to pause, 1 to unpause"
+          }
+        }
+      },
+      "PlayParams": {
+        "type": "object",
+        "description": "Parameters for /play endpoint",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Media m3u8 URL to play"
+          }
+        }
+      },
+      "SeekParams": {
+        "type": "object",
+        "description": "Parameters for /seek endpoint",
+        "properties": {
+          "seek": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Seek direction (1 = +10s, 0 = -10s)"
+          }
+        }
+      },
+      "SetParams": {
+        "type": "object",
+        "description": "Parameters for /set endpoint",
+        "properties": {
+          "direction": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Set direction (1 = next set, 0 = prev set)"
+          }
+        }
+      },
+      "VolumeParams": {
+        "type": "object",
+        "description": "Parameters for /volume endpoint",
+        "properties": {
+          "volume": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Volume direction (1 = +10, 0 = -10)"
+          }
+        }
+      }
+    }
+  }
+}
