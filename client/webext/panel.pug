@@ -6,25 +6,25 @@ html
     meta(name='viewport', content='width=device-width,initial-scale=1')
     link(rel='stylesheet', href='panel.css')
     script(src='baza.js')
-    script(src='../api.js')
-    script(src='panel.js')
+    script(src='{{API_JS}}')
+    script(src='{{PANEL_JS}}')
 
   body
+    //- SVG icons
+    include icons.pug
+
     //- main screen
     #panel
-      button.settings-btn(type='button', data-action='setup') ⚙
+      button.settings-btn.icon-btn(type='button', data-action='setup', style='width: 36px;  height: 36px; display: unset;')
+        svg(class='icon-setup', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
+          use(xlink:href='#icon-setup')
       .form-row
         .panel-container
           .panel
             button.panel-button.panel-up(type='button', data-action='panelUp') ▲
             button.panel-button.panel-down(type='button', data-action='panelDown') ▼
-            //- button.panel-button.panel-left(type='button', data-action='panelLeft') ▲
-            //- button.panel-button.panel-right(type='button', data-action='panelRight') ▲
-            //- TODO: how to make both ◁ and ▷ icons not transparent, i. e. similar to ▲ and ▼ ? 
             button.panel-button.panel-left(type='button', data-action='panelLeft') ◁
             button.panel-button.panel-right(type='button', data-action='panelRight') ▷
-            //- button.panel-button.panel-left(type='button', data-action='panelLeft') ◄
-            //- button.panel-button.panel-right(type='button', data-action='panelRight') ►
             button.panel-center(type='button', data-action='panelOk') ◉
 
       //- volume control
@@ -33,23 +33,63 @@ html
           button.volume-btn(type='button', data-action='volumeUp') +
           button.volume-btn(type='button', data-action='volumeDown') -
 
-    //- setup screen
+    //- setup screen with tabs
     #setup
-      .form-row
-        label Cast URL
-        input(type='text', baza-bind='castIP', placeholder='192.168.10.10')
-      .form-row
-        label Cast Port
-        input(type='text', baza-bind='castPort', placeholder='55025')
-      .form-row
-        label URL Pattern
-        input(type='text', baza-bind='urlPattern', placeholder='index-v1-a1.m3u8')
-      .form-row.button-row
-        button.return-btn(type='button', data-action='setupBack') ▼
-        button.return-btn(type='button', data-action='intercept') ⏏
+      .screen-container
+        //- tab labels
+        .tab-labels
+          label.tab-label.active
+            input(type='radio', name='setupTab', value='setup', baza-bind='activeSetupTab')
+            svg(class='icon-setup-tab', aria-hidden='true', style='width: 36px;  height: 36px;')
+              use(xlink:href='#icon-setup-tab')
+          label.tab-label
+            input(type='radio', name='setupTab', value='about', baza-bind='activeSetupTab')
+            svg(class='icon-info-tab', aria-hidden='true', style='width: 36px;  height: 36px;')
+              use(xlink:href='#icon-info-tab')
+        //- tab panels
+        .tab-panels
+          //- setup tab
+          .tab-panel(data-tab='setup', style='height: 320px;')
+            .form-row
+              label Cast URL
+              input(type='text', baza-bind='castIP', placeholder='192.168.10.10')
+            .form-row
+              label Cast Port
+              input(type='text', baza-bind='castPort', placeholder='55025')
+            .form-row
+              label URL Pattern
+              input(type='text', baza-bind='urlPattern', placeholder='index-v1-a1.m3u8')
+            .form-row.button-row
+              label Download
+              input(type='checkbox', baza-bind='downloadMode', data-action='toggleDownload')
+            .action-row
+              button.return-btn.icon-btn(type='button', data-action='setupBack')
+                svg(class='icon-back', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
+                  use(xlink:href='#icon-back')
+              button.return-btn.icon-btn(type='button', data-action='intercept')
+                svg(class='icon-intercept', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
+                  use(xlink:href='#icon-intercept')
+          //- about tab
+          .tab-panel.hidden(data-tab='about', style='height: 320px;')
+            svg(class='icon-logo', viewBox='0 0 32 32', aria-hidden='true')
+              use(xlink:href='#icon-logo')
+            .form-row
+              label Version
+              input(type='text', baza-bind='appVersion', value='{{VERSION}}', readonly)
+            // .form-row
+            //   label Build
+            //   input(type='text', baza-bind='buildMode', value='{{BUILD_MODE}}', readonly)
+            .action-row
+              button.return-btn.icon-btn(type='button', data-action='setupBack')
+                svg(class='icon-back', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
+                  use(xlink:href='#icon-back')
 
     //- info screen
-    #info
-      h2 Info
-      p(baza-bind='infoMsg')
-      button.return-btn(type='button', data-action='infoBack') ▼
+    #info(style='height: 320px;')
+      .screen-container
+        h2 Info
+        p(baza-bind='infoMsg')
+        .action-row
+          button.return-btn.icon-btn(type='button', data-action='infoBack')
+            svg(class='icon-back', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
+              use(xlink:href='#icon-back')

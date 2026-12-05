@@ -1,9 +1,7 @@
-/* TODO: revisit all properties here, remove useless */
-/* TODO: let's try to have SmarterTV not more than 720 pixels in width */
-/* TODO: could we use dark-titanium color everywhere in app instead of current black? */
-
 :root {
-    --panel-width: 720px;
+    --pad: 180px;        /* round pad diameter */
+    --btn: 56px;         /* direction button diameter */
+    --overhang: 28px;    /* = --btn / 2: how far buttons stick out of the pad */
 }
 
 * {
@@ -14,12 +12,10 @@
 
 body {
     font-family: Arial, Helvetica, sans-serif;
-    /* background: #f0f0f0;
-    min-height: 100vh; */
     color: #000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    width: 260px;        /* pad (180) + 2*overhang (56) + gutters */
+    padding: 8px;
+    margin: 0 auto;      /* centres the column when served as a web page */
 }
 
 .hidden {
@@ -30,6 +26,7 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    margin: 8px 0;
 }
 
 input {
@@ -55,35 +52,52 @@ button:active {
 
 .settings-btn,
 .return-btn {
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.25rem;
+    height: 2.25rem;
     margin: 0 auto;
 }
 
 .form-row.button-row {
   display: flex;
   gap: 10px;
+  align-items: center;
 }
 
-.cast-btn,
-.return-btn {
-    width: 100%;
-    height: 2.5rem;
-    border-radius: 2rem;
+/* Checkbox container for download toggle */
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
 }
 
-/* old */
+.checkbox-container input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    cursor: pointer;
+}
+
+.checkbox-container span {
+    font-size: 1rem;
+    color: #333;
+}
+
+/* container = pad + one button overhang on every side, so direction
+   buttons are never clipped by the popup edge */
 .panel-container {
     position: relative;
-    width: 200px;
-    height: 200px;
-    margin-top: 60px;
+    width: calc(var(--pad) + 2 * var(--overhang));  /* 210px */
+    height: calc(var(--pad) + 2 * var(--overhang)); /* 210px */
+    margin: 0 auto;
 }
 
 .panel {
-    position: relative;
-    width: 12rem;
-    height: 12rem;
+    position: absolute;
+    top: var(--overhang);
+    left: var(--overhang);
+    width: var(--pad);
+    height: var(--pad);
     background-color: #000000;
     border-radius: 50%;
     display: flex;
@@ -93,15 +107,18 @@ button:active {
 
 .panel-button {
     position: absolute;
-    width: 60px;
-    height: 60px;
+    width: var(--btn);
+    height: var(--btn);
     background-color: #000000;
-    border: 3px solid #ffffff;
+    border: 2px solid #ffffff;
     border-radius: 50%;
-    font-size: 20px;
+    font-size: 16px;
     color: white;
     cursor: pointer;
     transition: transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .panel-button:hover {
@@ -112,57 +129,127 @@ button:active {
     transform: scale(0.95);
 }
 
+/* explicit centring via calc() (not transform), so :active scale still works */
 .panel-up {
-    top: -30px;
+    top: calc(-1 * var(--overhang));
+    left: calc(50% - var(--btn) / 2);
 }
 
 .panel-down {
-    bottom: -30px;
+    bottom: calc(-1 * var(--overhang));
+    left: calc(50% - var(--btn) / 2);
 }
 
 .panel-left {
-    left: -30px;
-    /* transform: rotate(-90deg); */
+    left: calc(-1 * var(--overhang));
+    top: calc(50% - var(--btn) / 2);
 }
 
 .panel-right {
-    right: -30px;
-    /* transform: rotate(90deg); */
+    right: calc(-1 * var(--overhang));
+    top: calc(50% - var(--btn) / 2);
 }
 
 .panel-center {
-    width: 80px;
-    height: 80px;
+    width: 60px;
+    height: 60px;
     background-color: #000000;
-    border: 3px solid #ffffff;
+    border: 2px solid #ffffff;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: white;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: bold;
     cursor: pointer;
 }
 
+/* Tab styling - based on tabs.html */
+.tab-labels {
+    display: flex;
+    background: #fafafa;
+    border-bottom: 1px solid #ddd;
+    margin-bottom: 10px;
+}
 
+.tab-label {
+    flex: 1;
+    cursor: pointer;
+    padding: 8px;
+    text-align: center;
+    color: #666;
+    font-weight: 500;
+    transition: all 0.2s;
+    border-bottom: 2px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    position: relative;
+}
+
+.tab-label:hover {
+    color: #333;
+    background: #f0f0f0;
+}
+
+.tab-label.active {
+  color: #000;
+  border-bottom-color: #000;
+  background: #fff;
+}
+
+.tab-label input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.tab-icon {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+    flex-shrink: 0;
+}
+
+.tab-panel {
+    padding: 0 4px;
+    animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* volume control styling */
 .volume-control {
     display: flex;
-    gap: 20px;
-    margin-top: 60px;
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.volume-control .form-row {
+    gap: 12px;
+    margin: 0;
 }
 
 .volume-btn {
-    width: 3rem;
-    height: 3rem;
+    width: 2.25rem;
+    height: 2.25rem;
     background-color: #000000;
     border: none;
     border-radius: 50%;
     color: white;
-    font-size: 26px;
+    font-size: 20px;
     font-weight: bold;
     cursor: pointer;
     transition: transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .volume-btn:hover {
@@ -171,4 +258,158 @@ button:active {
 
 .volume-btn:active {
     transform: scale(0.95);
+}
+
+/* shared screen container: same width as .panel-container */
+.screen-container {
+    position: relative;
+    width: calc(var(--pad) + 2 * var(--overhang));  /* 210px */
+    height: calc(var(--pad) + 2 * var(--overhang)); /* 210px */
+    margin: 0 auto;
+    background: transparent;
+}
+
+/* force #setup and #info to use the centered container */
+#setup > .screen-container,
+#info > .screen-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 210px;
+}
+
+/* tab panels inside setup should fill the container */
+#setup .tab-panel {
+    flex: 1;
+    width: 100%;
+    max-width: 180px;  /* match pad diameter */
+    overflow-y: auto;
+    padding: 12px 8px;
+    box-sizing: border-box;
+}
+
+/* About tab: center content and add SmarterTV logo */
+#setup .tab-panel[data-tab='about'] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    justify-content: center;
+}
+
+.smartertv-logo {
+    width: 80px;
+    height: 80px;
+    margin-bottom: 12px;
+    border-radius: 50%;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+/* Action buttons row at bottom of each tab panel */
+.tab-panel .action-row {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    width: 100%;
+    margin-top: auto;
+    padding-top: 12px;
+}
+
+/* Return button styling (reused from existing .return-btn) */
+.return-btn {
+    width: 2.25rem;
+    height: 2.25rem;
+    background-color: #000;
+    border: none;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 1.2rem;
+    cursor: pointer;
+    transition: transform 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.return-btn:hover { opacity: 0.9; }
+.return-btn:active { transform: scale(0.95); }
+
+/* Info screen specific */
+#info .screen-container {
+    padding: 16px;
+    text-align: center;
+}
+
+#info h2 {
+    margin: 0 0 12px;
+    font-size: 1.1rem;
+    color: #333;
+}
+
+#info p {
+    margin: 0 0 20px;
+    font-size: 0.95rem;
+    color: #555;
+    line-height: 1.4;
+}
+
+/* Adjust form rows inside the 180px wide tab panels */
+#setup .form-row {
+    width: 100%;
+    max-width: 180px;
+    margin: 6px 0;
+}
+
+/* Checkbox row in setup - override button-row justify-content */
+#setup .form-row.button-row {
+    justify-content: center;
+}
+
+#setup .checkbox-container {
+    justify-content: center;
+    width: 100%;
+}
+
+#setup .checkbox-container span {
+    font-size: 0.85rem;
+}
+
+/* SVG icon buttons */
+.icon-btn {
+    width: 2.25rem;
+    height: 2.25rem;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    color: #000;
+    cursor: pointer;
+    transition: transform 0.1s, background-color 0.1s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-btn:hover {
+    background-color: rgba(0,0,0,0.08);
+}
+
+.icon-btn:active {
+    transform: scale(0.95);
+}
+
+.icon-btn svg {
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
+}
+
+/* Ensure checkbox is visible */
+.checkbox-container input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    cursor: pointer;
+    accent-color: #000;
 }

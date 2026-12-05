@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SmarterTV</string>
+    <string name="action_play">Play</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_unpause">Unpause</string>
+    <string name="action_next_channel">Next channel</string>
+    <string name="action_prev_channel">Previous channel</string>
+    <string name="action_next_set">Next set</string>
+    <string name="action_prev_set">Previous set</string>
+    <string name="msg_playback_failed">Playback failed</string>
+    <string name="msg_volume_not_supported">Volume control is not supported on this device</string>
+</resources>

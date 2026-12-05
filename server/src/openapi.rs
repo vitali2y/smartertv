@@ -1,3 +1,6 @@
+// utoipa::OpenApi definition (ApiDoc) registering all paths, param/schema structs,
+// info, and default server URL
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use utoipa::{IntoParams, OpenApi, ToSchema};
@@ -9,6 +12,7 @@ use crate::config::Config;
     paths(
         crate::handlers::get_config,
         crate::handlers::play,
+        crate::handlers::download,
         crate::handlers::pause,
         crate::handlers::set_volume,
         crate::handlers::seek,
@@ -18,6 +22,7 @@ use crate::config::Config;
     components(schemas(
         Config,
         PlayParams,
+        DownloadParams,
         PauseParams,
         VolumeParams,
         SeekParams,
@@ -39,9 +44,18 @@ pub struct ApiDoc;
 #[derive(Serialize, Deserialize, IntoParams, ToSchema, TS)]
 #[into_params(parameter_in = Query)]
 pub struct PlayParams {
-    /// Media m3u8 URL to play
-    #[param(required, example = "http://iptv.prosto.tv:7000/ch3/video.m3u8")]
-    pub url: String,
+    /// Optional file name to display on the screen while playing
+    #[param(example = "tututu.mpeg")]
+    pub file_name: Option<String>,
+}
+
+/// Parameters for /download endpoint
+#[derive(Serialize, Deserialize, IntoParams, ToSchema, TS)]
+#[into_params(parameter_in = Query)]
+pub struct DownloadParams {
+    /// Optional file name (w/o extension) for the downloaded video
+    #[param(example = "tututu")]
+    pub file_name: Option<String>,
 }
 
 /// Parameters for /pause endpoint
@@ -75,7 +89,7 @@ pub struct SeekParams {
 #[derive(Serialize, Deserialize, IntoParams, ToSchema, TS)]
 #[into_params(parameter_in = Query)]
 pub struct SetParams {
-    /// Set direction (1 = next set, 0 = prev set)
+    /// Channel set navigation direction (1 = next channel set, 0 = prev channel set)
     #[param(example = 1)]
     pub direction: Option<i32>,
 }
@@ -84,7 +98,7 @@ pub struct SetParams {
 #[derive(Serialize, Deserialize, IntoParams, ToSchema, TS)]
 #[into_params(parameter_in = Query)]
 pub struct NavigationParams {
-    /// Navigation direction (1 = next channel, 0 = prev channel)
+    /// Channel navigation direction (1 = next channel, 0 = prev channel)
     #[param(example = 1)]
     pub direction: Option<i32>,
 }

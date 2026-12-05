@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# Simulate Android's 'input' command
+
+echo "[MOCK ANDROID] input $@" >> /tmp/smartertv_android_mock.log

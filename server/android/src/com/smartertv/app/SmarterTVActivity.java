@@ -1,0 +1,342 @@
+// Android Activity hosting VideoView, loading native lib, extracting sources.toml
+// from assets, starting the Rust server, and implementing player/volume/toast
+// methods invoked over JNI
+
+package com.smartertv.app;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.util.Log;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.widget.VideoView;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+
+public class SmarterTVActivity extends Activity {
+
+    private static final String TAG = "SmarterTV";
+    private static final String KEY_VIDEO_URI = "video_uri";
+    private static final String KEY_VIDEO_POS = "video_position";
+
+    private VideoView videoView;
+    private TextView overlayText;
+    private Uri currentUri;
+    private boolean serverStarted = false;
+
+    static {
+        System.loadLibrary("smartertv");
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyFullscreenLegacy() {
+        View decor = getWindow().getDecorView();
+        decor.setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        );
+    }
+        
+    private void applyFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (getWindow().getInsetsController() != null) {
+                getWindow()
+                    .getInsetsController()
+                    .hide(
+                        WindowInsets.Type.statusBars() |
+                            WindowInsets.Type.navigationBars()
+                    );
+                getWindow()
+                    .getInsetsController()
+                    .setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    );
+            }
+        } else {
+            applyFullscreenLegacy();
+        } 
+    }
+
+    // rotation lands here instead of destroying/recreating the Activity
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        Log.d(TAG, "onConfigurationChanged: orientation=" + newConfig.orientation);
+        // the layout is match_parent everywhere, so only the bars need re-hiding
+        applyFullscreen();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyFullscreen();
+    }
+
+    // keeps playback if OS still recreates us (low-memory kill, locale change,
+    // split-screen resize...)
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (currentUri != null) {
+            outState.putString(KEY_VIDEO_URI, currentUri.toString());
+            outState.putInt(KEY_VIDEO_POS, videoView != null ? videoView.getCurrentPosition() : 0);
+        }
+    }
+
+    // JNI API
+    public native void startServerNative(
+        String sourcesPath,
+        String listenAddr,
+        String localDir,
+        int port
+    );
+
+    public native void stopServerNative();
+
+    // player API
+    public void playVideo(String url, String title) {
+        runOnUiThread(() -> {
+            try {
+                Log.d(TAG, "playVideo: URL=" + url + ", title=" + title);
+
+                if (videoView == null) {
+                    Log.e(TAG, "playVideo: videoView is null");
+                    return;
+                }
+
+                currentUri = Uri.parse(url);
+                videoView.stopPlayback();
+                videoView.setVideoURI(currentUri);
+                videoView.requestFocus();
+                videoView.start();
+            } catch (Exception e) {
+                Log.e(TAG, "playVideo: failed to play video in VideoView: ", e);
+            }
+        });
+    }
+
+    public void setPause(boolean pause) {
+        runOnUiThread(() -> {
+            try {
+                if (videoView == null) {
+                    Log.e(TAG, "setPause: videoView is null");
+                    return;
+                }
+                if (pause) {
+                    videoView.pause();
+                } else {
+                    videoView.start();
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "setPause: failed: ", e);
+            }
+        });
+    }
+
+    public void seekRelative(int seconds) {
+        runOnUiThread(() -> {
+            try {
+                if (videoView == null) {
+                    Log.e(TAG, "seekRelative: videoView is null");
+                    return;
+                }
+                int pos = videoView.getCurrentPosition();
+                int target = Math.max(0, pos + seconds * 1000);
+                videoView.seekTo(target);
+            } catch (Exception e) {
+                Log.e(TAG, "seekRelative: failed: ", e);
+            }
+        });
+    }
+
+    public void setVolumePercent(int value) {
+        runOnUiThread(() -> {
+            AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audio == null) {
+                Log.e(TAG, "setVolumePercent: AudioManager is null");
+                return;
+            }
+            int stream = AudioManager.STREAM_MUSIC;
+            int max = audio.getStreamMaxVolume(stream);
+            int clamped = Math.max(0, Math.min(100, value));
+            int androidVol = Math.round((clamped / 100.0f) * max);
+            Log.d(TAG, "setVolumePercent value=" + clamped + ", mapped=" + androidVol + "/" + max);
+            audio.setStreamVolume(stream, androidVol, 0);
+        });
+    }
+
+    public void showText(final String text, final int durationMs) {
+        runOnUiThread(() -> {
+            Log.d(TAG, "showText text=" + text + ", durationMs=" + durationMs);
+
+            if (overlayText != null) {
+                overlayText.setText(text);
+                overlayText.setVisibility(View.VISIBLE);
+                overlayText.removeCallbacks(hideOverlay);
+                overlayText.postDelayed(hideOverlay, durationMs);
+            } else {
+                Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private final Runnable hideOverlay = () -> {
+        if (overlayText != null) {
+            overlayText.setVisibility(View.GONE);
+        }
+    };
+
+    // activity life
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.main);
+
+        applyFullscreen();
+
+        videoView = findViewById(R.id.videoview);
+        overlayText = findViewById(R.id.overlay_text);
+
+        if (videoView != null) {
+            videoView.setOnErrorListener((mp, what, extra) -> {
+                Log.e(TAG, "onCreate: VideoView error what=" + what + ", extra=" + extra);
+                showText(getString(R.string.msg_playback_failed), 5000);
+                return true;
+            });
+        } else {
+            Log.e(TAG, "onCreate: layout did not bind VideoView correctly");
+        }
+
+        startServerOnce();
+
+        handleIntent(getIntent());
+
+        // restore playback after OS-forced recreation
+        if (savedInstanceState != null) {
+            String uri = savedInstanceState.getString(KEY_VIDEO_URI);
+            int pos = savedInstanceState.getInt(KEY_VIDEO_POS, 0);
+            if (uri != null && videoView != null) {
+                currentUri = Uri.parse(uri);
+                videoView.setVideoURI(currentUri);
+                videoView.seekTo(pos);
+                videoView.start();
+            }
+        }
+    }
+
+    private void startServerOnce() {
+        if (serverStarted) {
+            Log.d(TAG, "startServerOnce: already started, skipping");
+            return;
+        }
+        serverStarted = true;
+        extractSourcesToml();
+        String tomlOutputPath = getFilesDir().getAbsolutePath() + "/sources.toml";
+        String localDir = resolveLocalDir();
+        Log.d(TAG, "startServerOnce: localDir=" + localDir);
+        startServerNative(tomlOutputPath, "0.0.0.0", localDir, 55025);
+    }
+
+    /**
+     * Resolves the default directory for local video files and downloads.
+     *
+     * We deliberately use the app-specific external directory
+     * (/sdcard/Android/data/com.smartertv.app/files/Movies) instead of the
+     * shared /sdcard/Movies:
+     *
+     * - no runtime permission is needed - READ_EXTERNAL_STORAGE and
+     *   WRITE_EXTERNAL_STORAGE are not declared and cannot be obtained
+     *   without a permission prompt;
+     * - scoped storage (API 29+) forbids direct native writes into shared
+     *   volumes such as /sdcard/Movies, while the app-specific directory
+     *   keeps working on every supported API level (21+);
+     * - the directory is removed automatically when the app is uninstalled.
+     *
+     * Falls back to internal storage when external storage is not mounted.
+     */
+    private String resolveLocalDir() {
+        File dir = null;
+        if (Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
+            dir = getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+        }
+        if (dir == null) {
+            // external storage unavailable (removed/emulated): use internal one
+            dir = new File(getFilesDir(), "Movies");
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.w(TAG, "resolveLocalDir: failed to create " + dir.getAbsolutePath());
+        }
+        return dir.getAbsolutePath();
+    }
+
+    @Override
+    protected void onDestroy() {
+        stopServerNative();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleIntent(intent);
+    }
+
+    private void handleIntent(Intent intent) {
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) {
+            Uri uri = intent.getData();
+            if (uri != null && videoView != null) {
+                Log.d(TAG, "handleIntent: playing URL in VideoView: " + uri);
+                currentUri = uri;
+                videoView.setVideoURI(uri);
+                videoView.requestFocus();
+                videoView.start();
+            }
+        }
+    }
+
+    private void extractSourcesToml() {
+        try {
+            String tomlOutputPath = getFilesDir().getAbsolutePath() + "/sources.toml";
+            File tomlFile = new File(tomlOutputPath);
+            if (!tomlFile.exists()) {
+                InputStream isT = getAssets().open("sources.toml");
+                FileOutputStream osT = new FileOutputStream(tomlFile);
+                byte[] bufferT = new byte[1024];
+                int lenT;
+                while ((lenT = isT.read(bufferT)) != -1) {
+                    osT.write(bufferT, 0, lenT);
+                }
+                osT.close();
+                isT.close();
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "extractSourcesToml: failed to extract sources.toml asset: ", e);
+        }
+    }
+
+    public int getVolumePercent() {
+        AudioManager audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return 50;
+        int stream = AudioManager.STREAM_MUSIC;
+        int current = audio.getStreamVolume(stream);
+        int max = audio.getStreamMaxVolume(stream);
+        if (max <= 0) return 50;
+        int percent = Math.round((current * 100.0f) / max);
+        return percent;
+    }
+}

@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# Simulate Android's 'am' command
+
+echo "[MOCK ANDROID] am $@" >> /tmp/smartertv_android_mock.log

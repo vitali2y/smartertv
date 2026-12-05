@@ -73,7 +73,6 @@ async function getConfig() {
  * @returns {Promise<Object>}
  */
 async function play(url) {
-  // TODO: by unknow reason we have double-encoded URL as https%253A%252F%[252Fbbt64012het.redcdn.org](http://252Fbbt64012het.redcdn.org)%252Fhls%252Fmpegts%252F2fN60lW5anRN4EYTAaAs%252F966%252F628310622%252Fdifma0iFv8an37MyFEzAbw%252F94%252F2026%252F4%252FqUhwDMkq8Txdx61G0nDY_360.mp4%252Findex-v1-a1.m3u8 on the server-side, and it's required to decode it twice, but how to fix this?
   return apiPut(`/play/${encodeURIComponent(url)}`);
 }
 
@@ -160,7 +159,7 @@ async function scanIp(ip, port) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 1500);
   try {
-    await fetch(`http://${ip}:${port}/`, {
+    await fetch(`http://${ip}:${port}/config`, {
       signal: controller.signal,
       mode: 'no-cors'
     });
@@ -172,14 +171,25 @@ async function scanIp(ip, port) {
   }
 }
 
+/**
+ * Download a media URL (HLS/m3u8)
+ * @param {string} url - video URL to download
+ * @param {string} [fileName] - optional file name (w/o extension)
+ * @returns {Promise<Object>}
+ */
+async function download(url, fileName) {
+  const query = fileName ? `?file_name=${encodeURIComponent(fileName)}` : '';
+  return apiPut(`/download/${encodeURIComponent(url)}${query}`);
+}
+
 if (typeof window !== 'undefined') {
   window.SmarterTV = {
-    getConfig, play, pause, volume, seek, channel, set, discoverServer,
+    getConfig, play, pause, volume, seek, channel, set, discoverServer, download,
   };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    getConfig, play, pause, volume, seek, channel, set, discoverServer,
+    getConfig, play, pause, volume, seek, channel, set, discoverServer, download,
   };
 }

@@ -5,6 +5,7 @@
 use anyhow::Result;
 use argh::FromArgs;
 use futures::stream::{self, StreamExt};
+use log::debug;
 use reqwest::Client;
 use std::{
     collections::BTreeMap,
@@ -15,6 +16,7 @@ use std::{
 };
 use tempfile::tempdir;
 use tokio::sync::Semaphore;
+use url::Url;
 
 #[derive(FromArgs, Debug)]
 /// Video downloader from .m3u8 URL
@@ -35,17 +37,21 @@ struct Args {
 async fn download_segment(
     client: Arc<Client>,
     semaphore: Arc<Semaphore>,
-    base_url: &str,
+    base_url: &Url,
     segment: &str,
 ) -> Result<Vec<u8>> {
     let _permit = semaphore.acquire().await?;
-    let url = if segment.starts_with("http") {
-        segment.to_string()
-    } else {
-        format!("{}{}", base_url, segment)
-    };
+    let url = base_url.join(segment)?;
+    debug!("url: {url}");
 
-    let bytes = client.get(&url).send().await?.bytes().await?.to_vec();
+    let bytes = client
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?
+        .bytes()
+        .await?
+        .to_vec();
     Ok(bytes)
 }
 
@@ -74,7 +80,7 @@ async fn download_m3u8(m3u8_url: &str, output_name: &str, concurrency: usize) ->
     let semaphore = Arc::new(Semaphore::new(concurrency));
 
     let m3u8_content = client.get(m3u8_url).send().await?.text().await?;
-    let base_url = m3u8_url.rsplit('/').skip(1).collect::<Vec<_>>().join("/") + "/";
+    let base_url = Url::parse(m3u8_url)?;
 
     let segments: Vec<String> = m3u8_content
         .lines()
@@ -111,9 +117,8 @@ async fn download_m3u8(m3u8_url: &str, output_name: &str, concurrency: usize) ->
         segment_files.insert(i, filename);
     }
 
-    println!("all segments downloaded, merging...");
-
     // merging segments in correct order
+    println!("all segments downloaded, merging...");
     let merged_ts = temp_path.join("merged.ts");
     let mut output_file = File::create(&merged_ts)?;
     for (_, filename) in segment_files {
@@ -134,7 +139,7 @@ async fn download_m3u8(m3u8_url: &str, output_name: &str, concurrency: usize) ->
 async fn download_segment_with_retry(
     client: Arc<Client>,
     semaphore: Arc<Semaphore>,
-    base_url: &str,
+    base_url: &Url,
     segment: &str,
     retries: usize,
 ) -> Result<Vec<u8>> {

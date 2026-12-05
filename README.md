@@ -11,61 +11,138 @@ SmarterTV                                                 _|        _|  _|
 makes any non smart TV smarter                              _|_|      _|
 ```
 
+<img src="server/assets/smartertv.svg" alt="SmarterTV logo" width="100"/>
 
-![SmarterTV logo](server/assets/smartertv_128.png "SmarterTV logo") *SmarterTV - Your TV, Smarter, for Less Than a Dinner!*
+*SmarterTV - Your TV, Smarter, for Less Than a Dinner!*
 
 -----
 
-Turn your old TV into a smart entertainment hub without monthly fees! With `SmarterTV`, all you need is $50 Single Board Computer (SBC) with WiFi and $5 SD card. Simply burn the `SmarterTV` image, install `SmarterTV` Android app, and start watching TV channels, movies, and more - totally free!
+Turn your old TV into a smart entertainment hub without monthly fees! With `SmarterTV`, all you
+need is $50 Single Board Computer (SBC) with WiFi and $5 SD card. Simply burn the `SmarterTV` image,
+install `SmarterTV` app, and start watching TV channels, movies (yes, you can download movies too!),
+and more - totally free!
+
+Alternative, just install `smartertv.apk` on your Android Smart TV device!
 
     ✔ No subscriptions, no hidden fees
     ✔ Works with any HDMI TV, even older models
+    ✔ Works on SBC, server, laptop, desktop, Android Smart TV, tablet or even smartphone
     ✔ Easy setup in minutes
 
 *`SmarterTV` - Smart Streaming, No Extra Costs!*
 
 
-### Installation
+- [Architecture](#architecture)
+  - [Server](#server)
+  - [Client](#client)
+- [Installation](#installation)
+  - [Server](#server-1)
+  - [Client](#client-1)
+- [Usage](#usage)
+  - [Server](#server-2)
+  - [Client](#client-2)
+- [Screenshots](#screenshots)
+
+
+### Architecture
+`SmarterTV` contains two parts:
+ * `SmarterTV` `Engine` (server), and
+ * `SmarterTV` `Control Panel` (client).
+
+
 #### Server
-1. Download the latest binary for Linux (more builds for different SBCs are coming) from [Releases](https://github.com/vitali2y/smartertv/releases), or build from sources as below:
+Rust-based `SmarterTV` `Engine` can be installed and running on any device inside your local home network:
+on SBC, server, laptop, desktop, Android Smart TV, tablet or even smartphone.
+
+
+#### Client
+`Control Panel` is an ordinary Firefox extension (why browser extension? because you can play movie
+(or save it locally for further playing) from visited video streaming site directly by `SmarterTV` `Engine`,
+connected to monitor or running on your Smart TV device). Upon startup `Control Panel` automatically recognizes where (which IP) `SmarterTV` `Engine` is running on.
+
+
+### Installation
+
+#### Server
+ 1. Download the latest binary for Linux (more builds for different SBCs are coming) from [Releases](https://github.com/vitali2y/smartertv/releases), or build from sources as below:
 
 ```shell
 git clone https://github.com/vitali2y/smartertv.git && \
-  cd smartertv && cargo b --release
+  cd smartertv && cargo b --release && \
+  strip ~/.cargo/bin/smartertv
 ```
-***IMPORTANT:*** standard `mpv` video player have to be installed and available on `$PATH`.
+***IMPORTANT:***
+ * standard `mpv` video player have to be installed and available on `$PATH`,
+ * `android-ndk-r21e-linux-x86_64.zip` is used for cross-compilation for Android Smart TV.
+
+ 2. Building `Smarter TV` Android app (`server/android/target/smartertv.apk`):
+```shell
+cd server && ./android/build.sh && cd -
+```
+
 
 #### Client
 
-1. Download [SmarterTV Firefox extension](https://addons.mozilla.org/addon/smartertv/) from official Mozilla Firefox Add-ons site and install it on your desktop's or Android's Firefox, or build from sources as below:
+Download [SmarterTV Firefox extension](https://addons.mozilla.org/addon/smartertv/) from official Mozilla Firefox Add-ons site and install it on your desktop's or Android's Firefox, or build from sources as below:
 
 ```shell
 cd client/webext && ./build.sh && cd -
 ```
 
+
 ### Usage
+
 #### Server
 
 ```shell
-RUST_LOG=debug cargo r -- --channels ./sources.toml \
-  --cover ./assets/smartertv_512.png \
-  --addr $(/sbin/ip addr | grep 'state UP' -A2 | tail -n1 | \
-  awk '{print $2}' | cut -f1  -d'/') --port 55025
+RUST_LOG=debug smartertv \
+  --addr $(/sbin/ip addr | grep 'state UP' -A2 | tail -n1 | awk '{print $2}' | cut -f1 -d'/') \
+  --port 55025 \
+  --local .
 ```
+
+All three flags `--channels`, `--cover`, and `--addr` are **optional**:
+ * If `--channels` is omitted, the binary uses the **embedded** `sources.toml`,
+ * If `--cover` is omitted, the binary uses the **embedded** cover image (`assets/smartertv_512.png`),
+ * If `--addr` is omitted, the program attempts to auto‑detect the primary IPv4 address on the
+host (Linux/SBC). On Android it falls back to `127.0.0.1`; the Android app can still pass an
+explicit address if needed.
+
+You may still override any of these defaults by supplying the corresponding flag, e.g.:
+
+```shell
+RUST_LOG=debug smartertv \
+  --channels ./my_channels.toml \
+  --cover ./my_cover.png \
+  --addr 192.168.1.42 \
+  --port 55025 \
+  --local /path/to/videos
+```
+
+The `--local` flag specifies the directory where intercepted videos are stored.
+
 
 #### Client
 
- 1. Start watching already predefined channels under `local` (Ukrainian) and `english` channel sets (both lists can be updated or expanded, and new channel sets with their own channels can also be added) right after installing of *SmarterTV* Firefox extension,
- 1. In order to watch movies go to some video streaming site, open any interesting video, then on Firefox: click *⋮* ("three dots") menu -> *Extensions* -> *SmarterTV*,
- 1. On opened *SmarterTV* panel: click top "*Setup*" icon -> right "*Intercept*" icon, back from *SmarterTV* extension to online site,
- 1. On online site start playing video, and enjoy watching it already directly on HDMI monitor connected to your *SmarterTV* server.
+ 1. Start watching already predefined channels under `local` (Ukrainian) and `english` channel sets
+(both lists can be updated or expanded, and new channel sets with their own channels can also be added)
+right after installing of *SmarterTV* Firefox extension,
+ 1. In order to watch movies with `SmarterTV` app just go to some video streaming site, open any
+interesting video, then on Firefox: click *⋮* ("three dots") menu -> *Extensions* -> *SmarterTV*,
+ 1. On opened *SmarterTV* panel: click top "two arrows" (Setup) icon -> right "*Intercept*" icon
+(if you wish to download movie then just check "Download" checkbox too), go back from *SmarterTV*
+extension back to online site,
+ 1. On online site start playing video, and enjoy watching intercepted video already directly on
+HDMI monitor connected to your *SmarterTV* server, or just your Smart TV device (or check
+downloaded video after some time).
 
 
 ### Screenshots
 
-| ![Main screen](client/webext/screenshots/v0.4.0/main.png) | ![Setup screen](client/webext/screenshots/v0.4.0/setup.png) | ![Firefox extension](client/webext/screenshots/v0.4.0/ff_extension.jpg) |
-|:---:|:---:|:---:|
-| **Main screen** | **Setup screen** | **Firefox extension** |
+| ![Firefox extension](client/webext/screenshots/ff_extension.jpg) | ![Main screen](client/webext/screenshots/main.png) | ![Setup screen](client/webext/screenshots/setup-setup.png) | ![Setup screen](client/webext/screenshots/setup-version.png) |
+|:---:|:---:|:---:|:---:|
+| **Firefox extension** | **Main screen** | **Setup screen (setup tab)** | **Setup screen (version tab)** |
+
 
 > [!NOTE]
 > *Rust* 🦀 is inside!

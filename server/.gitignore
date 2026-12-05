@@ -1,0 +1,8 @@
+.forge/
+target/
+android/gen/
+android/libs/
+android/obj/
+android/target/
+android/app/
+*-26*

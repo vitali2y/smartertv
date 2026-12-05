@@ -6,8 +6,7 @@
 // It's initialized every time the user clicks the extension icon to open the popup,
 // it's destroyed the moment the popup closes,
 // it can call `api.js` directly because both are loaded into the same popup HTML context
-// via `<script>` tags,
-// can calls `background.js` via messaging only
+// via `<script>` tags, can calls `background.js` via messaging only
 //
 
 const app = async () => {
@@ -36,6 +35,9 @@ const app = async () => {
     castIP: stored.castIP,
     castPort: stored.castPort,
     urlPattern: stored.urlPattern,
+    activeSetupTab: 'setup', // default tab
+    appVersion: '',          // will be filled from config
+    buildMode: 'extension'   // will be updated based on build type
   };
   window.setup = new Baza(setupModel, '#setup');
 
@@ -47,7 +49,28 @@ const app = async () => {
   setup.on('hidden', () => { console.log("setup toggled") });
   info.on('hidden', () => { console.log("info toggled") });
 
-  SmarterTV.getConfig().catch(console.error);
+  // tab switching logic
+  setup.on('activeSetupTab', (value) => {
+    // hide all tab panels first
+    document.querySelectorAll('.tab-panel').forEach(panel => {
+      panel.classList.add('hidden');
+    });
+    // show the selected tab panel
+    const activeTab = document.querySelector(`.tab-panel[data-tab="${value}"]`);
+    if (activeTab) {
+      activeTab.classList.remove('hidden');
+    }
+    // update tab label active states
+    document.querySelectorAll('.tab-label').forEach(label => {
+      const radio = label.querySelector('input[type="radio"]');
+      label.classList.toggle('active', radio && radio.value === value);
+    });
+  });
+
+  SmarterTV.getConfig().then(config => {
+    // update version in About tab
+    setup.model.appVersion = config.version || 'unknown';
+  }).catch(console.error);
 
   let pauseStatus = false;
 
@@ -55,7 +78,7 @@ const app = async () => {
   const actions = {
     setup: () => show('setup'),
 
-    // Back from setup button
+    // back from setup button
     setupBack: async () => {
       await browser.storage.local.set({
         castIP: setup.model.castIP,
@@ -65,12 +88,14 @@ const app = async () => {
       show('panel');
     },
 
-    // Intercept button
+    // intercept/download button
     intercept: async () => {
-      showMsg("Intercepting - play video now!");
+      const isDownload = setup.model.downloadMode === true;
+      showMsg(isDownload ? "Download mode is on - play video now!" : "Intercept mode is on - play video now!");
 
       browser.runtime.sendMessage({
         action: 'intercept',
+        downloadMode: isDownload,
         castIP: setup.model.castIP,
         castPort: setup.model.castPort,
         urlPattern: setup.model.urlPattern
@@ -79,7 +104,7 @@ const app = async () => {
 
     infoBack: () => show('panel'),
 
-    // Volume controls (1 = up, 0 = down)
+    // volume controls (1 = up, 0 = down)
     volumeUp: async () => {
       try { await SmarterTV.volume(1); }
       catch (e) { console.error(e); showMsg(e.message); }
@@ -121,9 +146,9 @@ const app = async () => {
 
   // delegate clicks
   document.addEventListener('click', e => {
-    const act = e.target.dataset.action;
-    if (actions[act]) {
-      actions[act]();
+    const btn = e.target.closest('[data-action]');
+    if (btn && actions[btn.dataset.action]) {
+      actions[btn.dataset.action]();
     }
   });
 

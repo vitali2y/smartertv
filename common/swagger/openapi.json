@@ -10,7 +10,7 @@
     "license": {
       "name": ""
     },
-    "version": "0.4.0"
+    "version": "0.5.15"
   },
   "servers": [
     {
@@ -55,7 +55,7 @@
     "/config": {
       "get": {
         "tags": [
-          "crate::handlers"
+          "Configuration"
         ],
         "operationId": "get_config",
         "responses": {
@@ -68,6 +68,48 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/download/{url}": {
+      "put": {
+        "tags": [
+          "crate::handlers"
+        ],
+        "operationId": "download",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "path",
+            "description": "Media m3u8 URL to download",
+            "required": true,
+            "example": "https://assets.afcdn.com/video49/20210722/v_645516.m3u8"
+          },
+          {
+            "name": "file_name",
+            "in": "query",
+            "description": "Optional file name (w/o extension) for the downloaded video",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "tututu"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Start download",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -116,9 +158,17 @@
             "in": "path",
             "description": "Media m3u8 URL to play",
             "required": true,
+            "example": "https://assets.afcdn.com/video49/20210722/v_645516.m3u8"
+          },
+          {
+            "name": "file_name",
+            "in": "query",
+            "description": "Optional file name to display on the screen while playing",
+            "required": false,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "tututu.mpeg"
           }
         ],
         "responses": {
@@ -131,6 +181,9 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -268,17 +321,37 @@
             "items": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "array",
+                "items": false,
+                "prefixItems": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
               }
-            },
-            "description": "2D array of channels: channels[set_index][channel_index]"
+            }
           },
           "channel_set_names": {
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Names of the channel sets (e.g. [\"local\", \"english\", \"nature\"])"
+            }
+          }
+        }
+      },
+      "DownloadParams": {
+        "type": "object",
+        "description": "Parameters for /download endpoint",
+        "properties": {
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional file name (w/o extension) for the downloaded video"
           }
         }
       },
@@ -292,7 +365,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Navigation direction (1 = next channel, 0 = prev channel)"
+            "description": "Channel navigation direction (1 = next channel, 0 = prev channel)"
           }
         }
       },
@@ -313,13 +386,13 @@
       "PlayParams": {
         "type": "object",
         "description": "Parameters for /play endpoint",
-        "required": [
-          "url"
-        ],
         "properties": {
-          "url": {
-            "type": "string",
-            "description": "Media m3u8 URL to play"
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional file name to display on the screen while playing"
           }
         }
       },
@@ -347,7 +420,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Set direction (1 = next set, 0 = prev set)"
+            "description": "Channel set navigation direction (1 = next channel set, 0 = prev channel set)"
           }
         }
       },

@@ -1,0 +1,2 @@
+[target.armv7-linux-androideabi]
+linker = "android-ndk-r21e/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang++"

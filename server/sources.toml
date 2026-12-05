@@ -1,43 +1,51 @@
 # Ukrainian channels
 [local]
 urls = [
-    "https://streamvideol1.luxnet.ua/news24/livenews_720p/index.m3u8",
-    "http://iptv.prosto.tv:7000/ch1/video.m3u8",
-    "http://iptv.prosto.tv:7000/ch3/video.m3u8",
-    "http://iptv.prosto.tv:7000/ch59/video.m3u8",
-    "http://iptv.prosto.tv:7000/ch67/video.m3u8",
-    "http://iptv.prosto.tv:7000/ch91/video.m3u8",
-    "http://iptv.prosto.tv:7000/ch103/video.m3u8",
+    "https://dash2.antik.sk/live/1plus1_marathon/playlist.m3u8",        # 1+1
+    "https://streamvideol1.luxnet.ua/news24/livenews_720p/index.m3u8",  # 24 канал
+    "http://iptv.prosto.tv:7000/ch3/video.m3u8",                        # ICTV
+    "http://iptv.prosto.tv:7000/ch5/video.m3u8",                        # Интер HD
+    "http://iptv.prosto.tv:7000/ch7/video.m3u8",                        # ТЕТ
+    "http://iptv.prosto.tv:7000/ch59/video.m3u8",                       # FILM UA DRAMA
+    "http://iptv.prosto.tv:7000/ch65/video.m3u8",                       # Квартал TV
+    "http://iptv.prosto.tv:7000/ch67/video.m3u8",                       # Піксель TV
+    "http://iptv.prosto.tv:7000/ch91/video.m3u8",                       # Европа
+    "http://iptv.prosto.tv:7000/ch98/video.m3u8",                       # 36.6 TV
+    "http://iptv.prosto.tv:7000/ch103/video.m3u8",                      # Кус кус
     "https://ext.cdn.nashnet.tv/228.0.0.71/index.m3u8",
-    "https://ext.cdn.nashnet.tv/228.0.0.141/index.m3u8",
+    "https://ext.cdn.nashnet.tv/228.0.0.141/index.m3u8",                # Суспільне культура
     "http://cdn10.live-tv.od.ua:8081/itvrv/abr/playlist.m3u8",
     "https://kie2.cdn.i-ua.tv/hlsme/iuatv.m3u8",
-    "http://stream.ntktv.ua/s/ntk/ntk.m3u8",
-    "https://streamvideol1.luxnet.ua/news24/smil:news24.stream.smil/playlist.m3u8",
+    "http://stream.ntktv.ua/s/ntk/ntk.m3u8",                            # НТК HD
     "http://live.m2.tv/hls3/stream.m3u8",
     "https://stream.ztv.zp.ua/hls/live.m3u8",
-    "http://ftp.orbita.dn.ua/hls/orbita.m3u8",
-    "http://91.194.79.46:8081/stream1/channel1/playlist.m3u8",
-    "http://cdn10.live-tv.od.ua:8081/sk1zt/sk1zt-abr/playlist.m3u8",
+    "http://ftp.orbita.dn.ua/hls/orbita.m3u8",                          # Орбіта
+    "http://91.194.79.46:8081/stream1/channel1/playlist.m3u8",          # Перший міський
+    "http://cdn10.live-tv.od.ua:8081/sk1zt/sk1zt-abr/playlist.m3u8",    # СК1
     "https://avers.pp.ua/hls/efir.m3u8",
     "https://stream.uagit.tv/gittv.m3u8",
+    "https://ext.cdn.nashnet.tv/228.0.1.60/index.m3u8",                 # Eco TV
 ]
 
 [english]
 urls = [
-    "https://d368vp0qqzvkid.cloudfront.net/manifest/3fec3e5cac39a52b2132f9c66c83dae043dc17d4/prod_default_nbc-direct/4893cc98-ec4f-447b-83a9-60052694aef3/4.m3u8",                             # New York News
-    "https://d368vp0qqzvkid.cloudfront.net/manifest/3fec3e5cac39a52b2132f9c66c83dae043dc17d4/prod_default_nbc-direct/bbc45eaa-a232-4518-a366-1bc042d97a0f/5.m3u8",                             # Los Angeles News
-    "https://ef4ea95e975c485c95caa803fd970bd3.mediatailor.us-east-1.amazonaws.com/v1/manifest/7b67fbda7ab859400a821e9aa0deda20ab7ca3d2/yahooLive/1f0fe362-61be-4f8d-9bcf-d36bd201a857/1.m3u8", # Yahoo Finance Live
-    "https://dv4wjw0h0ognq.cloudfront.net/v1/master/7b67fbda7ab859400a821e9aa0deda20ab7ca3d2/TemporalLive/live/eds/euronews-en/24989/euronews-en.m3u8",                                        # Euronews
-    "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8",                                                                                                            # DW (Deutsche Welle) English
-    "https://euronews-euronews-worldnews-1-eu.rakuten.wurl.tv/manifest/playlist.m3u8",                                                                                                         # Euronews English
-    "https://www.youtube.com/euronewsfr/live",                                                                                                                                                 # Euronews French
-    "https://varoe24live.sf.apa.at/oe24-live1/oe24.smil/chunklist_b1900000.m3u8",                                                                                                              # W24 @ Austria  
-    "http://iptv.rtv-ooe.at/stream.m3u8",                                                                                                                                                      # Austria
-    "https://ms01.w24.at/R9/smil:liveeventR9.smil/playlist.m3u8",                                                                                                                              # Austria                                                                                                                                        # euronews.fr
-    "https://live-hls-web-aje.getaj.net/AJE/index.m3u8",                                                                                                                                       # www.aljazeera.com/video/live
-    "https://123tv-mx1.flex-cdn.net/index.m3u8",                                                                                                                                               # 123tv.de
-    "https://stream.4fun.tv:8888/hls/4f_high/index.m3u8",                                                                                                                                      # 4FunTV.pl
-    "https://585b674743bbb.streamlock.net/9050/9050/playlist.m3u8",                                                                                                                            # 7080TV.it
-    "https://edge17.vedge.infomaniak.com/livecast/ik:africa24sport/manifest.m3u8",                                                                                                             # Africa24English.fr
+    "https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/stream04/streamPlaylist.m3u8",   # Deutsche Welle (English)
+    "https://www.youtube.com/euronews/live",                                                            # Euronews (English)
+    "https://www.youtube.com/euronewsfr/live",                                                          # Euronews (French)
+    "https://ms02.w24.at/W24/smil:liveevent.smil/chunklist_w1432496057_b1088000_slger.m3u8",            # W24 @ Austria
+    "http://iptv.rtv-ooe.at/stream.m3u8",                                                               # RTV @ Austria
+    "https://ms01.w24.at/R9/smil:liveeventR9.smil/playlist.m3u8",                                       # R9 @ Austria
+    "https://live-hls-web-aje-gcp.thehlive.com/AJE/index.m3u8",                                         # Al Jazeera (English)
+    "https://123tv-mx1.flex-cdn.net/index.m3u8",                                                        # 123tv.de
+    "https://stream.4fun.tv:8888/hls/4f_high/index.m3u8",                                               # 4FunTV.pl
+    "https://585b674743bbb.streamlock.net/9050/9050/playlist.m3u8",                                     # 7080TV.it
+    "https://edge17.vedge.infomaniak.com/livecast/ik:africa24sport/manifest.m3u8",                      # Africa24English.fr
+    "https://amg00861-terninternation-inwonder-samsungau-1k63k.amagi.tv/playlist/amg00861-terninternation-inwonder-samsungau/playlist.m3u8", # InWonder
+    "https://jmp2.uk/plu-5d9492c77ea6f99188738ff1.m3u8",                                                # Pluto TV Science (English)
+    "https://jmp2.uk/plu-5d767b4889bca2ce7b73ef2e.m3u8",                                                # Pluto TV Science (Deutsch)
+    "https://jmp2.uk/plu-61b86c6ef30f5d0007e4c6d1.m3u8",                                                # Pluto TV Space (English)
+    "https://jmp2.uk/plu-61409f8d6feb30000766b675.m3u8",                                                # Pluto TV Space (Deutsch)
+    "https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_720p_stereo.avi",            # Blender's Big Buck Bunny
+    "https://download.blender.org/demo/movies/Blender3d_SIGGRAPH2005_DVDRip.avi",                       # Blender's SIGGRAPH2005
+    "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov",                             # Blender's Tears of Steel
 ]

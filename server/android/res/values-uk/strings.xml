@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">SmarterTV</string>
+    <string name="action_play">Відтворити</string>
+    <string name="action_pause">Пауза</string>
+    <string name="action_unpause">Продовжити</string>
+    <string name="action_next_channel">Наступний канал</string>
+    <string name="action_prev_channel">Попередній канал</string>
+    <string name="action_next_set">Наступний набір</string>
+    <string name="action_prev_set">Попередній набір</string>
+    <string name="msg_playback_failed">Не вдалося відтворити</string>
+    <string name="msg_volume_not_supported">Керування гучністю не підтримується на цьому пристрої</string>
+</resources>
