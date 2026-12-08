@@ -4,8 +4,7 @@ use log::debug;
 use std::{convert::Infallible, sync::Arc};
 use tokio::sync::Mutex;
 use warp::{
-    Filter,
-    cors,
+    Filter, cors,
     http::{Method, StatusCode},
     path,
     reply::{json, with_status},
@@ -25,7 +24,12 @@ pub fn routes(
     // CORS configuration to allow web app on different port to access API
     let cors = cors()
         .allow_any_origin()
-        .allow_methods(vec![Method::GET, Method::PUT, Method::POST, Method::OPTIONS])
+        .allow_methods(vec![
+            Method::GET,
+            Method::PUT,
+            Method::POST,
+            Method::OPTIONS,
+        ])
         .allow_headers(vec!["Content-Type", "Authorization"])
         .max_age(3600);
 
@@ -107,9 +111,7 @@ pub fn routes(
         .or(set_route)
         .or(navigation_route);
 
-    api.recover(handle_rejection)
-        .with(cors)
-        .boxed()
+    api.recover(handle_rejection).with(cors).boxed()
 }
 
 fn with_state(

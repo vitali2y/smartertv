@@ -2,7 +2,7 @@
 [local]
 urls = [
     "https://dash2.antik.sk/live/1plus1_marathon/playlist.m3u8",        # 1+1
-    "https://streamvideol1.luxnet.ua/news24/livenews_720p/index.m3u8",  # 24 канал
+    "https://streamvideo.luxnet.ua/news24/livenews_1080p/index.m3u8",   # 24 канал
     "http://iptv.prosto.tv:7000/ch3/video.m3u8",                        # ICTV
     "http://iptv.prosto.tv:7000/ch5/video.m3u8",                        # Интер HD
     "http://iptv.prosto.tv:7000/ch7/video.m3u8",                        # ТЕТ

@@ -339,4 +339,25 @@ public class SmarterTVActivity extends Activity {
         int percent = Math.round((current * 100.0f) / max);
         return percent;
     }
+
+    public int getPosition() {
+        if (videoView != null) {
+            return videoView.getCurrentPosition();
+        }
+        return 0;
+    }
+
+    public void seekTo(int positionMs) {
+        runOnUiThread(() -> {
+            try {
+                if (videoView == null) {
+                    Log.e(TAG, "seekTo: videoView is null");
+                    return;
+                }
+                videoView.seekTo(positionMs);
+            } catch (Exception e) {
+                Log.e(TAG, "seekTo: failed: ", e);
+            }
+        });
+    }
 }

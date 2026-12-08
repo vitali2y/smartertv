@@ -193,6 +193,33 @@ pub async fn get_volume_percent() -> anyhow::Result<i32> {
     Ok(result.i()?)
 }
 
+pub async fn get_position() -> anyhow::Result<u64> {
+    let (vm, activity_ref) = JNI_CONTEXT
+        .get()
+        .ok_or_else(|| anyhow::anyhow!("get_position: JNI Context not initialized"))?;
+
+    let mut env = vm.attach_current_thread()?;
+    let result = env.call_method(activity_ref.as_obj(), "getPosition", "()I", &[])?;
+
+    Ok(result.i()? as u64)
+}
+
+pub async fn seek_to(position_ms: u64) -> anyhow::Result<()> {
+    let (vm, activity_ref) = JNI_CONTEXT
+        .get()
+        .ok_or_else(|| anyhow::anyhow!("seek_to: JNI Context not initialized"))?;
+
+    let mut env = vm.attach_current_thread()?;
+    env.call_method(
+        activity_ref.as_obj(),
+        "seekTo",
+        "(I)V",
+        &[JValue::Int(position_ms as i32)],
+    )?;
+
+    Ok(())
+}
+
 pub async fn show_text(text: &str, duration_ms: i32) -> anyhow::Result<()> {
     debug!("show_text text={:?}, duration_ms={}", text, duration_ms);
 

@@ -12,17 +12,24 @@
 let settings = {
   castIP: '',
   castPort: '55025',
-  urlPattern: 'index-v1-a1.m3u8',
+  urlPattern: 'index.m3u8,index-v1-a1.m3u8',
   isActive: false,
   downloadMode: false  // track download mode
 };
 
+// TODO: or, just `.m3u8` suffix?
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function isValidVideoUrl(testedUrl, ipWithPort, patternURL) {
-  const ipWithPortRegex = new RegExp('\\b' + ipWithPort.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
-  const patternRegex = new RegExp(patternURL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const hasIpWithPort = ipWithPortRegex.test(testedUrl);
-  if (hasIpWithPort) return false;
-  return patternRegex.test(testedUrl);
+  const ipWithPortRegex = new RegExp('\\b' + escapeRegex(ipWithPort) + '\\b');
+  if (ipWithPortRegex.test(testedUrl)) return false;
+
+  const patterns = patternURL
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return patterns.some((p) => testedUrl.includes(p));
 }
 
 function intercept(details) {

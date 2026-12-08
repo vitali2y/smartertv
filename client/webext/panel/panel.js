@@ -25,7 +25,7 @@ const app = async () => {
     show('info');
   };
 
-  let stored = await browser.storage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index-v1-a1.m3u8' });
+  let stored = await browser.storage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8' });
 
   // initializing screens
   const panelModel = {};
@@ -80,16 +80,23 @@ const app = async () => {
 
     // back from setup button
     setupBack: async () => {
-      await browser.storage.local.set({
-        castIP: setup.model.castIP,
-        castPort: setup.model.castPort,
-        urlPattern: setup.model.urlPattern
-      });
+      // recovering configuration upon back from setup
+      let stored = await browser.storage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8' });
+      setup.model.castIP = stored.castIP
+      setup.model.castPort = stored.castPort
+      setup.model.urlPattern = stored.urlPattern
+
       show('panel');
     },
 
     // intercept/download button
     intercept: async () => {
+      await browser.storage.local.set({
+        castIP: setup.model.castIP,
+        castPort: setup.model.castPort,
+        urlPattern: setup.model.urlPattern
+      });
+
       const isDownload = setup.model.downloadMode === true;
       showMsg(isDownload ? "Download mode is on - play video now!" : "Intercept mode is on - play video now!");
 

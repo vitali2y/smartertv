@@ -1,8 +1,11 @@
 // Managing shared runtime states + MPV IPC command sending
 
-use log::{debug, error};
-use std::time::Instant;
-use tokio::{net::UnixStream, time::Duration};
+use log::{debug, error, warn};
+use std::{collections::HashMap, time::Instant};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    {net::UnixStream, time::Duration},
+};
 
 #[cfg(feature = "android")]
 use crate::android::get_volume_percent;
@@ -28,6 +31,8 @@ pub struct AppState {
     pub skip_pause_until: Option<Instant>,
     pub play_file_name: String,
     pub download_file_name: String,
+    pub playback_positions: HashMap<String, u64>,
+    pub current_playing_url: Option<String>,
 }
 
 #[cfg(not(feature = "android"))]
@@ -54,6 +59,8 @@ impl AppState {
             skip_pause_until: None,
             play_file_name: String::new(),
             download_file_name: String::new(),
+            playback_positions: HashMap::new(),
+            current_playing_url: None,
         };
 
         tokio::spawn(async move {
@@ -94,15 +101,89 @@ impl AppState {
         app_state
     }
 
+    async fn get_mpv_position_ms(&self) -> anyhow::Result<u64> {
+        let socket = std::path::Path::new(&self.mpv_socket);
+        if !socket.exists() {
+            anyhow::bail!("mpv IPC socket not found");
+        }
+        let mut stream = UnixStream::connect(socket).await?;
+        let cmd = "{\"command\":[\"get_property\",\"time-pos\"]}\n";
+        stream.write_all(cmd.as_bytes()).await?;
+        stream.flush().await?;
+        let (reader, _) = stream.into_split();
+        let mut lines = BufReader::new(reader).lines();
+        if let Ok(Some(line)) = lines.next_line().await {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&line) {
+                if let Some(data) = val.get("data").and_then(|d| d.as_f64()) {
+                    return Ok(data as u64);
+                }
+            }
+        }
+        Ok(0)
+    }
+
     pub async fn send_mpv_command(&mut self, command: Vec<&str>) -> anyhow::Result<()> {
         debug!(
             "send_mpv_command: skip_pause_until: {:?}",
             self.skip_pause_until
         );
 
-        if let ["loadfile", ..] = command.as_slice() {
+        // position tracking: save/restore only for "Video" channel set
+        // (set_index == 2, local files); skip online streams in other sets
+        if let ["loadfile", url, ..] = command.clone().as_slice() {
+            let is_video_set = self.set_index == 2;
+
+            // save position of currently playing video before switching
+            if is_video_set {
+                if let Some(prev_url) = &self.current_playing_url {
+                    if let Ok(pos_ms) = self.get_mpv_position_ms().await {
+                        self.playback_positions.insert(prev_url.clone(), pos_ms);
+                        debug!("saved position {}ms for {}", pos_ms, prev_url);
+                    }
+                }
+            }
+
+            self.current_playing_url = Some(url.to_string());
+            let restore_pos = if is_video_set {
+                self.playback_positions.get(*url).copied()
+            } else {
+                None
+            };
+
             self.skip_pause_until = Some(Instant::now() + Duration::from_secs(3));
             self.player_state = PlayerState::Playing;
+
+            let socket = std::path::Path::new(&self.mpv_socket);
+            if !socket.exists() {
+                anyhow::bail!("mpv IPC socket not found");
+            }
+
+            use tokio::io::AsyncWriteExt;
+            let mut stream = UnixStream::connect(socket).await?;
+
+            // send loadfile normally (MPV IPC doesn't accept an options object as
+            // the 4th argument: only url + flags string like "replace")
+            let cmd_json = serde_json::json!({ "command": command }).to_string() + "\n";
+            stream.write_all(cmd_json.as_bytes()).await?;
+            stream.flush().await?;
+
+            // restore saved position: wait briefly for MPV to start loading the
+            // new file, then seek to the saved position; separate seek command
+            // sent immediately after loadfile arrives before MPV is ready and is lost
+            if let Some(pos_ms) = restore_pos {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                let seek_cmd = serde_json::json!({ "command": ["seek", pos_ms, "absolute"] })
+                    .to_string()
+                    + "\n";
+                if let Ok(mut seek_stream) = UnixStream::connect(socket).await {
+                    use tokio::io::AsyncWriteExt;
+                    let _ = seek_stream.write_all(seek_cmd.as_bytes()).await;
+                    let _ = seek_stream.flush().await;
+                }
+                debug!("restored position {}ms for {}", pos_ms, url);
+            }
+
+            return Ok(());
         }
 
         if let ["set", "pause", pause_value] = command.as_slice() {
@@ -157,6 +238,8 @@ impl AppState {
             skip_pause_until: None,
             play_file_name: String::new(), // TODO: deprecated?
             download_file_name: String::new(),
+            playback_positions: HashMap::new(),
+            current_playing_url: None,
         }
     }
 
@@ -172,6 +255,28 @@ impl AppState {
                 self.skip_pause_until = Some(Instant::now() + Duration::from_secs(3));
                 self.player_state = PlayerState::Playing;
 
+                let is_video_set = self.set_index == 2;
+
+                // save position of currently playing video before switching
+                if is_video_set {
+                    if let Some(prev_url) = &self.current_playing_url {
+                        match crate::android::get_position().await {
+                            Ok(pos_ms) => {
+                                self.playback_positions.insert(prev_url.clone(), pos_ms);
+                                debug!("saved position {}ms for {}", pos_ms, prev_url);
+                            }
+                            Err(e) => debug!("failed to get current position: {e}"),
+                        }
+                    }
+                }
+
+                self.current_playing_url = Some(url.to_string());
+                let restore_pos = if is_video_set {
+                    self.playback_positions.get(*url).copied()
+                } else {
+                    None
+                };
+
                 let title = if self.play_file_name.trim().is_empty() {
                     self.config
                         .channels
@@ -184,6 +289,14 @@ impl AppState {
                 };
 
                 crate::android::am_start_url_with_title(url, title).await?;
+
+                // restore saved position for this URL (best-effort; VideoView applies
+                // seekTo once the media is prepared)
+                if let Some(pos_ms) = restore_pos {
+                    let _ = crate::android::seek_to(pos_ms).await;
+                    debug!("restored position {}ms for {}", pos_ms, url);
+                }
+
                 Ok(())
             }
 
@@ -205,7 +318,7 @@ impl AppState {
                         crate::android::set_pause(false).await?;
                     }
                     other => {
-                        log::warn!("unsupported pause value on Android: {}", other);
+                        warn!("unsupported pause value on Android: {}", other);
                     }
                 }
                 Ok(())
@@ -235,7 +348,7 @@ impl AppState {
             }
 
             _ => {
-                log::warn!("unsupported Android command: {:?}", command);
+                warn!("unsupported Android command: {:?}", command);
                 Ok(())
             }
         }

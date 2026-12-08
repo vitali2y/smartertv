@@ -26,10 +26,11 @@ pub struct Config {
 
 impl Config {
     pub fn load_sources(source_file: String) -> Self {
-        let toml_content =
-            std::fs::read_to_string(source_file).expect("failed to read sources file");
+        let toml_content = std::fs::read_to_string(source_file)
+            .expect("failed to read 'sources.toml' file, trying embedded sources");
         Self::load_sources_from_string(&toml_content)
     }
+
     pub fn load_sources_from_string(toml_content: &str) -> Self {
         debug!("toml_content: {toml_content}");
         let doc = toml_content.parse::<DocumentMut>().expect("invalid TOML");

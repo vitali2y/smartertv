@@ -68,8 +68,10 @@ connected to monitor or running on your Smart TV device). Upon startup `Control 
 
 ```shell
 git clone https://github.com/vitali2y/smartertv.git && \
-  cd smartertv && cargo b --release && \
-  strip ~/.cargo/bin/smartertv
+  cd smartertv && \
+  cargo b --release && \
+  strip target/release/smartertv && \
+  mv target/release/smartertv ~/.cargo/bin/
 ```
 ***IMPORTANT:***
  * standard `mpv` video player have to be installed and available on `$PATH`,

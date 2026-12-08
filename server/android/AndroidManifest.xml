@@ -3,7 +3,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.smartertv.app"
     android:versionCode="1"
-    android:versionName="0.5.15">
+    android:versionName="0.5.16">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="31" />
     
