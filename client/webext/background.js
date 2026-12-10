@@ -12,7 +12,7 @@
 let settings = {
   castIP: '',
   castPort: '55025',
-  urlPattern: 'index.m3u8,index-v1-a1.m3u8',
+  urlPattern: 'index.m3u8,index-v1-a1.m3u8,index-v1-a3.m3u8',
   isActive: false,
   downloadMode: false  // track download mode
 };
@@ -42,21 +42,23 @@ function intercept(details) {
       const action = settings.downloadMode ? 'download' : 'play';
       
       if (settings.downloadMode) {
-        // get tab title for file_name parameter
+        // get raw tab title for file_name parameter (server-side will sanitize)
         browser.tabs.query({ active: true, currentWindow: true }).then(tabs => {
           let fileName = '';
           if (tabs[0] && tabs[0].title) {
-            // sanitization: replacing spaces and non-alphanumeric with '-'
-            fileName = tabs[0].title
-              .trim()
-              .replace(/[^a-zA-Z0-9а-яА-ЯёЁ]+/g, '-')  // replace non-alphanumeric (including Cyrillic) with '-'
-              .replace(/^-+|-+$/g, '');  // trim leading/trailing dashes
+            fileName = tabs[0].title.trim();
           }
-          const query = fileName ? `?file_name=${encodeURIComponent(fileName)}` : '';
           SmarterTV.download(details.url, fileName).catch(console.error);
         });
       } else {
-        SmarterTV.play(details.url).catch(console.error);
+        // get raw tab title for file_name parameter (server-side will use for display)
+        browser.tabs.query({ active: true, currentWindow: true }).then(tabs => {
+          let fileName = '';
+          if (tabs[0] && tabs[0].title) {
+            fileName = tabs[0].title.trim();
+          }
+          SmarterTV.play(details.url, fileName).catch(console.error);
+        });
       }
       
       browser.webRequest.onBeforeRequest.removeListener(intercept);
@@ -88,9 +90,6 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     browser.tabs.query({ active: true, currentWindow: true }).then(tabs => {
       startIntercepting();
       console.log("tabs: title:", tabs[0].title, "url:", tabs[0].url);
-      // TODO: how about to display next info on SmarterTV device screen:
-      // tabs[0].title = "На вершине (2026)", tabs[0].favIconUrl = "...",
-      // tabs[0].url = "https://kinobase.org/film/244146-na-vershine"
     });
     return true;
   }

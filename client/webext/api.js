@@ -70,10 +70,12 @@ async function getConfig() {
 /**
  * Start playing a media URL
  * @param {string} url - video URL to play
+ * @param {string} [fileName] - optional file name / title to display on TV screen
  * @returns {Promise<Object>}
  */
-async function play(url) {
-  return apiPut(`/play/${encodeURIComponent(url)}`);
+async function play(url, fileName) {
+  const query = fileName ? `?file_name=${encodeURIComponent(fileName)}` : '';
+  return apiPut(`/play/${encodeURIComponent(url)}${query}`);
 }
 
 /**

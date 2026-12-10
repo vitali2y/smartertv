@@ -2494,7 +2494,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "smartertv"
-version = "0.5.16"
+version = "0.5.19"
 dependencies = [
  "android_logger",
  "anyhow",

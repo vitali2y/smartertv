@@ -39,7 +39,7 @@ const app = async () => {
     }
   };
 
-  let stored = await mockStorage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8' });
+  let stored = await mockStorage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8,index-v1-a3.m3u8' });
 
   // initializing screens
   const panelModel = {};
@@ -96,7 +96,7 @@ const app = async () => {
     // back from setup button
     setupBack: async () => {
       // recovering configuration upon back from setup
-      let stored = await mockStorage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8' });
+      let stored = await mockStorage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8,index-v1-a3.m3u8' });
       setup.model.castIP = stored.castIP
       setup.model.castPort = stored.castPort
       setup.model.urlPattern = stored.urlPattern

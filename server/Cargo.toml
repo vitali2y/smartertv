@@ -2,7 +2,7 @@
 name = "smartertv"
 description = "SmarterTV makes any non smart TV smarter"
 authors = ["Vi+ <vitaliyy@gmail.com>"]
-version = "0.5.16"
+version = "0.5.19"
 edition = "2024"
 
 [features]

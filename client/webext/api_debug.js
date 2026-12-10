@@ -105,14 +105,16 @@ async function getConfig() {
 /**
  * Start playing a media URL (mocked)
  * @param {string} url - video URL to play
+ * @param {string} [fileName] - optional file name / title to display on TV screen
  * @returns {Promise<Object>}
  */
-async function play(url) {
+async function play(url, fileName) {
   if (USE_PROXY) {
-    console.log("play (PROXY): url:", url);
-    return apiPut(`/play/${encodeURIComponent(url)}`);
+    console.log("play (PROXY): url:", url, "fileName:", fileName);
+    const query = fileName ? `?file_name=${encodeURIComponent(fileName)}` : '';
+    return apiPut(`/play/${encodeURIComponent(url)}${query}`);
   } else {
-    console.log("play (MOCK): url:", url);
+    console.log("play (MOCK): url:", url, "fileName:", fileName);
     // simulate successful play
     return {};
   }
