@@ -156,11 +156,13 @@ jobs:
       - name: Prepare Release Assets
         run: |
           mkdir -p release_assets
-          # rename Linux binaries to include their architecture
+          
           cp artifacts/smartertv-linux-x86_64/smartertv release_assets/smartertv-linux-x86_64
           cp artifacts/smartertv-linux-aarch64/smartertv release_assets/smartertv-linux-aarch64
-          # copy the extension and APK
-          cp artifacts/smartertv-firefox-extension/smartertv-*.xpi release_assets/
+          
+          XPI_FILE=$(ls artifacts/smartertv-firefox-extension/smartertv-*.xpi | head -n 1)
+          cp "$XPI_FILE" release_assets/smartertv.xpi
+          
           cp artifacts/smartertv-android-apk/smartertv.apk release_assets/
           
       - name: Create Release
