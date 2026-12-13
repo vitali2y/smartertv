@@ -87,25 +87,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: armv7-linux-androideabi
+          
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+          
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        
       - name: Setup Android NDK (r21e)
         uses: nttld/setup-ndk@v1
         id: setup-ndk
         with:
           ndk-version: r21e
           add-to-path: true
-      - name: Setup Android SDK components
+          
+      - name: Install specific SDK components
         run: |
-          # ubuntu-latest has ANDROID_HOME pre-configured. We ensure the specific versions your script needs are installed.
           sdkmanager "build-tools;34.0.0" "platforms;android-31"
+          
       - name: Build Android APK
         env:
           NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
@@ -113,6 +120,7 @@ jobs:
           cd server
           chmod +x android/build.sh
           ./android/build.sh
+          
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
