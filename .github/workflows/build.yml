@@ -110,7 +110,7 @@ jobs:
           echo "BUILD_TOOLS=$ANDROID_SDK_ROOT/build-tools/34.0.0" >> $GITHUB_ENV
           echo "PLATFORM=$ANDROID_SDK_ROOT/platforms/android-31/android.jar" >> $GITHUB_ENV
           
-          # Add to PATH
+          # add to PATH
           echo "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_PATH
           echo "$ANDROID_SDK_ROOT/platform-tools" >> $GITHUB_PATH
           echo "$ANDROID_SDK_ROOT/build-tools/34.0.0" >> $GITHUB_PATH
@@ -152,14 +152,21 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+          
+      - name: Prepare Release Assets
+        run: |
+          mkdir -p release_assets
+          # rename Linux binaries to include their architecture
+          cp artifacts/smartertv-linux-x86_64/smartertv release_assets/smartertv-linux-x86_64
+          cp artifacts/smartertv-linux-aarch64/smartertv release_assets/smartertv-linux-aarch64
+          # copy the extension and APK
+          cp artifacts/smartertv-firefox-extension/smartertv-*.xpi release_assets/
+          cp artifacts/smartertv-android-apk/smartertv.apk release_assets/
+          
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            artifacts/smartertv-linux-x86_64/smartertv
-            artifacts/smartertv-linux-aarch64/smartertv
-            artifacts/smartertv-firefox-extension/smartertv-*.xpi
-            artifacts/smartertv-android-apk/smartertv.apk
+          files: release_assets/*
           draft: false
           prerelease: false
           generate_release_notes: true
