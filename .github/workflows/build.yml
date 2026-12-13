@@ -119,15 +119,17 @@ jobs:
         with:
           ndk-version: r21e
           add-to-path: true
-          
+
       - name: Build Android APK
         env:
           NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          # override the hardcoded relative linker path in .cargo/config.toml
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER: ${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang++
         run: |
           cd server
           chmod +x android/build.sh
           ./android/build.sh
-          
+
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
