@@ -1,0 +1,144 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-linux-x86_64:
+    name: Build Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: |
+          cd server
+          cargo build --release
+          strip target/release/smartertv
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartertv-linux-x86_64
+          path: server/target/release/smartertv
+
+  build-linux-raspberry-pi-4:
+    name: Build Raspberry Pi 4 (aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - name: Install cross-compilation tools
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          cd server
+          cargo build --release --target aarch64-unknown-linux-gnu
+          aarch64-linux-gnu-strip target/aarch64-unknown-linux-gnu/release/smartertv
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartertv-linux-aarch64
+          path: server/target/aarch64-unknown-linux-gnu/release/smartertv
+
+  build-firefox-extension:
+    name: Build Firefox Extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install build dependencies (pug-cli, mni)
+        run: |
+          npm install -g pug-cli
+          cargo install mni
+      - name: Build Extension
+        run: |
+          cd client/webext
+          chmod +x build.sh
+          ./build.sh
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartertv-firefox-extension
+          path: client/webext/target/smartertv-*.xpi
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-linux-androideabi
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Setup Android NDK (r21e)
+        uses: nttld/setup-ndk@v1
+        id: setup-ndk
+        with:
+          ndk-version: r21e
+          add-to-path: true
+      - name: Setup Android SDK components
+        run: |
+          # ubuntu-latest has ANDROID_HOME pre-configured. We ensure the specific versions your script needs are installed.
+          sdkmanager "build-tools;34.0.0" "platforms;android-31"
+      - name: Build Android APK
+        env:
+          NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+        run: |
+          cd server
+          chmod +x android/build.sh
+          ./android/build.sh
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartertv-android-apk
+          path: server/android/target/smartertv.apk
+
+  release:
+    name: Create GitHub Release
+    needs: [build-linux-x86_64, build-linux-raspberry-pi-4, build-firefox-extension, build-android]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/smartertv-linux-x86_64/smartertv
+            artifacts/smartertv-linux-aarch64/smartertv
+            artifacts/smartertv-firefox-extension/smartertv-*.xpi
+            artifacts/smartertv-android-apk/smartertv.apk
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

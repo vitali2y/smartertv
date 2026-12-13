@@ -6,14 +6,25 @@
 # Usage:  ./android/build.sh
 #
 
-ANDROID_HOME=/home/vit/.android-240706
-NDK_HOME=$PWD/android-ndk-r21e
-ANDROID_SDK_ROOT=$ANDROID_HOME
-BUILD_TOOLS=$ANDROID_SDK_ROOT/build-tools/34.0.0
-PLATFORM=$ANDROID_SDK_ROOT/platforms/android-31/android.jar
-PATH=$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/:$ANDROID_HOME/cmdline-tools/latest/bin/:$ANDROID_HOME/platform-tools/:$BUILD_TOOLS:$PATH
+# if running locally (not in CI), force the local paths to avoid conflicts 
+# with any existing ANDROID_HOME/NDK_HOME variables in your shell profile
+if [ -z "$CI" ]; then
+    export ANDROID_HOME="$PWD/.android"
+    export NDK_HOME="$ANDROID_HOME/ndk/android-ndk-r21e"
+    export ANDROID_SDK_ROOT="$ANDROID_HOME"
+    export BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+    export PLATFORM="$ANDROID_SDK_ROOT/platforms/android-31/android.jar"
+fi
 
-# TODO: sed -i "s/{{VERSION}}/$VERSION/g" panel.pug, etc - see client/webext/build.sh
+# prepend required tools to PATH
+export PATH="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/:$ANDROID_HOME/cmdline-tools/latest/bin/:$ANDROID_HOME/platform-tools/:$BUILD_TOOLS:$PATH"
+
+# extract version from Cargo.toml for versionName and source code
+VERSION=$(grep -m1 '^version =' ./Cargo.toml | cut -d'"' -f2)
+if [ -z "$VERSION" ]; then
+    echo "warning: could not extract version from Cargo.toml, very strange - failed"
+    exit 1
+fi
 
 mkdir -p ./android/libs/
 echo "compiling Rust code as shared .so lib..."
@@ -29,6 +40,10 @@ cp $F android/app/src/main/jniLibs/armeabi-v7a/
 cp sources.toml android/libs/
 
 cd android/ || exit
+
+# substitute version into manifest
+sed -i "s/{{VERSION}}/$VERSION/g" AndroidManifest.xml
+# TODO: sed -i "s/{{VERSION}}/$VERSION/g" panel.pug, etc - see client/webext/build.sh
 
 # clean up previous build artifacts
 rm -rf ./obj ./gen ./target
@@ -96,7 +111,7 @@ apksigner sign \
 # apksigner verify --print-certs --verbose target/smartertv.apk
 
 DST_APK=$(pwd)"/target/smartertv.apk"
-echo "done: $DST_APK"; file $DST_APK; ls -la $DST_APK
+echo "done: $DST_APK"; echo "version: "$VERSION; file $DST_APK; ls -la $DST_APK
 unzip -l $DST_APK
 
 cd -
