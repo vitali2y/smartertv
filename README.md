@@ -97,10 +97,9 @@ cd client/webext && ./build.sh && cd -
 #### Server
 
 ```shell
-RUST_LOG=debug smartertv \
+smartertv \
   --addr $(/sbin/ip addr | grep 'state UP' -A2 | tail -n1 | awk '{print $2}' | cut -f1 -d'/') \
-  --port 55025 \
-  --local .
+  --local ~/Videos/
 ```
 
 All three flags `--channels`, `--cover`, and `--addr` are **optional**:
@@ -109,6 +108,7 @@ All three flags `--channels`, `--cover`, and `--addr` are **optional**:
  * If `--addr` is omitted, the program attempts to auto‑detect the primary IPv4 address on the
 host (Linux/SBC). On Android it falls back to `127.0.0.1`; the Android app can still pass an
 explicit address if needed.
+Add prefixed `RUST_LOG=debug` variable for debugging and watching logs.
 
 You may still override any of these defaults by supplying the corresponding flag, e.g.:
 
@@ -118,7 +118,7 @@ RUST_LOG=debug smartertv \
   --cover ./my_cover.png \
   --addr 192.168.1.42 \
   --port 55025 \
-  --local /path/to/videos
+  --local ~/Videos/
 ```
 
 The `--local` flag specifies the directory where intercepted videos are stored.

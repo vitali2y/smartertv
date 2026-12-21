@@ -100,7 +100,6 @@ pub async fn download_m3u8(
     }
 
     debug!("all segments downloaded, merging...");
-
     let merged_ts = temp_path.join("merged.ts");
     let mut output_file = File::create(&merged_ts)?;
     for (_, filename) in segment_files {
@@ -109,13 +108,17 @@ pub async fn download_m3u8(
     }
 
     let format = detect_video_format(&merged_ts)?;
-    let base_name = file_name.unwrap_or("output");
-    let initial_output_filename = PathBuf::from(output_dir).join(format!("{base_name}.{format}"));
+    let raw_base_name = file_name.unwrap_or("output");
+
+    // sanitize filename to avoid spaces and special symbols
+    let safe_base_name = crate::unique_filename::sanitize_filename(raw_base_name);
+
+    let initial_output_filename =
+        PathBuf::from(output_dir).join(format!("{safe_base_name}.{format}"));
     let output_filename = next_available_filename(&initial_output_filename);
 
     fs::copy(&merged_ts, &output_filename)?;
     debug!("saved to {}", output_filename.display());
-
     Ok(output_filename)
 }
 
