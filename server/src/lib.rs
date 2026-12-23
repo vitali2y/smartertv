@@ -204,12 +204,24 @@ pub async fn run_server(args: CliArgs) {
             );
         }
 
-        // show splash text with app name and version
+        // show splash text with app name and version (short duration)
         let splash_msg = format!("{} v{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         {
             let mut st = state.lock().await;
             let _ = st
-                .send_mpv_command(vec!["show-text", &splash_msg, "5000"])
+                .send_mpv_command(vec!["show-text", &splash_msg, "2000"])
+                .await;
+        }
+
+        // wait for version message to finish before showing Control Panel hint
+        tokio::time::sleep(Duration::from_millis(2200)).await;
+
+        // additional hint directing users to Control Panel web UI (shown right after version)
+        let control_panel_msg = format!("Please use SmarterTV Control Panel...");
+        {
+            let mut st = state.lock().await;
+            let _ = st
+                .send_mpv_command(vec!["show-text", &control_panel_msg, "5000"])
                 .await;
         }
 
@@ -252,14 +264,21 @@ pub async fn run_server(args: CliArgs) {
         mpv_cmd.spawn().expect("cannot start mpv");
         tokio::time::sleep(Duration::from_secs(2)).await;
 
-        // show splash text via MPV IPC
+        // show splash text via MPV IPC (version first, then Control Panel hint)
         if let Ok(mut stream) = tokio::net::UnixStream::connect(&args.socket).await {
             let splash_msg = format!(
-                "{{ \"command\": [\"show-text\", \"{} v{}\", \"3000\"] }}\n",
+                "{{ \"command\": [\"show-text\", \"{} v{}\", \"2000\"] }}\n",
                 env!("CARGO_PKG_NAME"),
                 env!("CARGO_PKG_VERSION")
             );
             let _ = tokio::io::AsyncWriteExt::write_all(&mut stream, splash_msg.as_bytes()).await;
+
+            // Control Panel hint shown right after version
+            let control_panel_msg = format!(
+                "{{ \"command\": [\"show-text\", \"Please use SmarterTV Control Panel now...\", \"5000\"] }}\n"
+            );
+            let _ = tokio::io::AsyncWriteExt::write_all(&mut stream, control_panel_msg.as_bytes())
+                .await;
         }
     }
 

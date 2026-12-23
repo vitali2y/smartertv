@@ -158,6 +158,75 @@ pub async fn change_channel(
     Ok(warp::reply::json(&ApiResponse { code: Some(0) }))
 }
 
+/// Probes an HLS/m3u8 stream for features that Android MediaPlayer may not support.
+/// Returns a human-readable warning if potential incompatibilities are detected.
+#[cfg(feature = "android")]
+async fn probe_stream_format(url: &str) -> Option<String> {
+    let client = reqwest::Client::new();
+    let content = match client.get(url).send().await.ok()?.text().await.ok() {
+        Some(c) => c,
+        None => return None,
+    };
+
+    // Check for DRM / encryption (MediaPlayer may not support Widevine/FairPlay/PlayReady)
+    if content.contains("#EXT-X-KEY:METHOD=") {
+        let method = content
+            .split("#EXT-X-KEY:METHOD=")
+            .nth(1)
+            .and_then(|s| s.split(',').next())
+            .unwrap_or("")
+            .trim();
+        if method == "AES-128" || method == "SAMPLE-AES" || method == "SAMPLE-AES-CTR" {
+            return Some(format!(
+                "Encrypted HLS (METHOD={}) may not be supported by MediaPlayer",
+                method
+            ));
+        }
+    }
+
+    // Check for HEVC/H.265 codec (MediaPlayer support varies by device/API level)
+    if content.contains("CODECS=\"hev") || content.contains("CODECS=\"hvc") {
+        return Some("HEVC/H.265 codec may not be supported by MediaPlayer".to_string());
+    }
+
+    // Check for AC3/E-AC3 audio (MediaPlayer support varies by device)
+    if content.contains("CODECS=\"ac-3") || content.contains("CODECS=\"ec-3") {
+        return Some("AC3/E-AC3 audio codec may not be supported by MediaPlayer".to_string());
+    }
+
+    // Check for DASH manifest (MediaPlayer has limited DASH support pre-API 30)
+    if url.contains(".mpd") || content.contains("#EXT-X-MAP") {
+        return Some("DASH/fMP4 segments may not be supported by MediaPlayer".to_string());
+    }
+
+    // Check for very high resolution (4K+) that may strain software decoding
+    if content.contains("RESOLUTION=3840x") || content.contains("RESOLUTION=4096x") {
+        return Some("4K+ resolution may exceed MediaPlayer decoding capabilities".to_string());
+    }
+
+    // Check for unknown/unsupported audio codec profiles
+    if content.contains("CODECS=\"mp4a.40.34") {
+        return Some("FLAC audio in HLS may not be supported by MediaPlayer".to_string());
+    }
+
+    // Check for Opus audio (not widely supported by MediaPlayer in HLS)
+    if content.contains("CODECS=\"opus") {
+        return Some("Opus audio codec may not be supported by MediaPlayer".to_string());
+    }
+
+    // Check for AV1 video codec (very limited MediaPlayer support)
+    if content.contains("CODECS=\"av01") {
+        return Some("AV1 video codec may not be supported by MediaPlayer".to_string());
+    }
+
+    // Check for VP9 video codec (limited MediaPlayer support in HLS)
+    if content.contains("CODECS=\"vp9") {
+        return Some("VP9 video codec may not be supported by MediaPlayer".to_string());
+    }
+
+    None // No obvious issues detected
+}
+
 #[utoipa::path(put, path = "/play/{url}", params(("url", Path, description = "Media m3u8 URL to play", example = "https://assets.afcdn.com/video49/20210722/v_645516.m3u8"), PlayParams), responses((status = 500, description = "Internal Server Error"), (status = 200, description = "Start playback", body = ApiResponse)))]
 pub async fn play(
     url: String,
@@ -168,6 +237,14 @@ pub async fn play(
     let decoded_url = decode(&url).expect("decode failed").to_string();
     let file_name = query.file_name.clone().unwrap_or_default();
     let mut app_state = state.lock().await;
+
+    // Probe stream format for Android compatibility before dispatching to playVideo()
+    #[cfg(feature = "android")]
+    {
+        if let Some(warning) = probe_stream_format(&decoded_url).await {
+            debug!("Stream probe warning: {warning}");
+        }
+    }
 
     let video_set_index = app_state
         .config

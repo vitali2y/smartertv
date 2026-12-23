@@ -1,9 +1,5 @@
 #!/bin/sh
 
-export DISPLAY=:0
-LOG="smartertv.log"
+LOG="/tmp/smartertv.log"
 
-cd /home/smartertv/smartertv
-date &>> $LOG
-./target/debug/smartertv --addr $(hostname -I | awk '{ print $1 }') --port 55025 &>> $LOG
-
+RUST_LOG=debug smartertv --addr $(/sbin/ip addr | grep 'state UP' -A2 | tail -n1 | awk '{print $2}' | cut -f1  -d'/') --local ~/Videos/ &>> $LOG

@@ -1,17 +1,22 @@
 // JNI bridge and async wrappers calling Java Activity methods
 
-use anyhow::anyhow;
+use anyhow::Result;
 use jni::{
     JNIEnv, JavaVM,
     objects::{GlobalRef, JObject, JString, JValue},
     sys::{jboolean, jint},
 };
 use log::{debug, error};
-use std::sync::OnceLock;
+use once_cell::sync::{Lazy, OnceCell};
+use std::sync::Mutex;
 
 use crate::CliArgs;
 
-static JNI_CONTEXT: OnceLock<(JavaVM, GlobalRef)> = OnceLock::new();
+// JavaVM is process-wide and never changes, so store it once
+static JAVA_VM: OnceCell<JavaVM> = OnceCell::new();
+
+// Activity's GlobalRef can be replaced when Activity is recreated
+static ACTIVITY_REF: Lazy<Mutex<Option<GlobalRef>>> = Lazy::new(|| Mutex::new(None));
 
 #[unsafe(no_mangle)]
 #[allow(non_snake_case)]
@@ -23,11 +28,16 @@ pub extern "system" fn Java_com_smartertv_app_SmarterTVActivity_startServerNativ
     local_dir_arg: JString,
     port: jint,
 ) {
-    let _ = android_logger::init_once(
-        android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Debug)
-            .with_tag("smartertv"),
-    );
+    let _ = (|| {
+        #[cfg(target_os = "android")]
+        {
+            android_logger::init_once(
+                android_logger::Config::default()
+                    .with_max_level(log::LevelFilter::Debug)
+                    .with_tag("smartertv"),
+            );
+        }
+    })();
 
     debug!("JNI startServerNative called");
 
@@ -47,7 +57,16 @@ pub extern "system" fn Java_com_smartertv_app_SmarterTVActivity_startServerNativ
         }
     };
 
-    let _ = JNI_CONTEXT.set((vm, activity_ref));
+    // store the JavaVM once (it never changes on the same process)
+    let _ = JAVA_VM.set(vm);
+
+    // store/replace the Activity's GlobalRef
+    let mut ctx = ACTIVITY_REF.lock().unwrap();
+    // release old GlobalRef if present (to avoid leaking the destroyed Activity)
+    if let Some(old_ref) = ctx.take() {
+        drop(old_ref);
+    }
+    *ctx = Some(activity_ref);
 
     let channels_str: String = match env.get_string(&channels_path_arg) {
         Ok(s) => s.into(),
@@ -97,6 +116,41 @@ pub extern "system" fn Java_com_smartertv_app_SmarterTVActivity_stopServerNative
     _this: JObject,
 ) {
     debug!("JNI stopServerNative called");
+    let mut ctx = ACTIVITY_REF.lock().unwrap();
+    *ctx = None; // Clear the stale context so the next start can register fresh
+}
+
+// Calls a Java method on the Activity with contextual error logging
+// (wraps jni::JNIEnv::call_method so that failures include the method name
+// for easier debugging when the Activity has been destroyed)
+fn call_java_method(
+    env: &mut JNIEnv,
+    activity: &JObject,
+    method_name: &str,
+    signature: &str,
+    args: &[JValue],
+) -> anyhow::Result<()> {
+    env.call_method(activity, method_name, signature, args)
+        .map_err(|e| anyhow::anyhow!("JNI call to {method_name} failed: {e:?}"))?;
+    Ok(())
+}
+
+// Run a closure with JNIEnv for current thread and the Activity's GlobalRef
+// (this avoids lifetime issues since JNIEnv borrows from AttachGuard which borrows from JavaVM)
+fn with_jni_activity<F, R>(f: F) -> anyhow::Result<R>
+where
+    F: FnOnce(&mut JNIEnv, &JObject) -> anyhow::Result<R>,
+{
+    let vm = JAVA_VM
+        .get()
+        .ok_or_else(|| anyhow::anyhow!("JNI Context not initialized: JavaVM not set"))?;
+    let mut env = vm.attach_current_thread()?;
+    let activity_ref = ACTIVITY_REF
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("Activity reference not set"))?;
+    f(&mut env, activity_ref.as_obj())
 }
 
 pub async fn am_start_url(url: &str) -> anyhow::Result<()> {
@@ -106,146 +160,104 @@ pub async fn am_start_url(url: &str) -> anyhow::Result<()> {
 pub async fn am_start_url_with_title(url: &str, title: Option<&str>) -> anyhow::Result<()> {
     debug!("am_start_url_with_title: url: {url}, title={title:?}");
 
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow!("am_start_url_with_title: JNI Context not initialized"))?;
+    with_jni_activity(|env, activity_ref| {
+        let url_j = env.new_string(url)?;
+        let title_j = env.new_string(title.unwrap_or(""))?;
 
-    let mut env = vm.attach_current_thread()?;
-    let url_j = env.new_string(url)?;
-    let title_j = env.new_string(title.unwrap_or(""))?;
-
-    env.call_method(
-        activity_ref.as_obj(),
-        "playVideo",
-        "(Ljava/lang/String;Ljava/lang/String;)V",
-        &[JValue::Object(&url_j), JValue::Object(&title_j)],
-    )?;
-
-    Ok(())
+        call_java_method(
+            env,
+            activity_ref,
+            "playVideo",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[JValue::Object(&url_j), JValue::Object(&title_j)],
+        )
+    })
 }
 
 pub async fn set_pause(pause: bool) -> anyhow::Result<()> {
     debug!("set_pause: pause: {}", pause);
-
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow!("set_pause: JNI Context not initialized"))?;
-
-    let mut env = vm.attach_current_thread()?;
     let value: jboolean = if pause { 1 } else { 0 };
 
-    env.call_method(
-        activity_ref.as_obj(),
-        "setPause",
-        "(Z)V",
-        &[JValue::Bool(value)],
-    )?;
-
-    Ok(())
+    with_jni_activity(|env, activity_ref| {
+        call_java_method(
+            env,
+            activity_ref,
+            "setPause",
+            "(Z)V",
+            &[JValue::Bool(value)],
+        )
+    })
 }
 
 pub async fn seek_relative(seconds: i32) -> anyhow::Result<()> {
     debug!("seek_relative: seconds: {}", seconds);
 
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow!("seek_relative: JNI Context not initialized"))?;
-
-    let mut env = vm.attach_current_thread()?;
-
-    env.call_method(
-        activity_ref.as_obj(),
-        "seekRelative",
-        "(I)V",
-        &[JValue::Int(seconds)],
-    )?;
-
-    Ok(())
+    with_jni_activity(|env, activity_ref| {
+        call_java_method(
+            env,
+            activity_ref,
+            "seekRelative",
+            "(I)V",
+            &[JValue::Int(seconds)],
+        )
+    })
 }
 
 pub async fn set_volume_percent(value: i32) -> anyhow::Result<()> {
     debug!("set_volume_percent: value: {}", value);
 
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow!("JNI Context not initialized"))?;
-
-    let mut env = vm.attach_current_thread()?;
-
-    env.call_method(
-        activity_ref.as_obj(),
-        "setVolumePercent",
-        "(I)V",
-        &[JValue::Int(value)],
-    )?;
-
-    Ok(())
+    with_jni_activity(|env, activity_ref| {
+        call_java_method(
+            env,
+            activity_ref,
+            "setVolumePercent",
+            "(I)V",
+            &[JValue::Int(value)],
+        )
+    })
 }
 
 pub async fn get_volume_percent() -> anyhow::Result<i32> {
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow::anyhow!("get_volume_percent: JNI Context not initialized"))?;
-
-    let mut env = vm.attach_current_thread()?;
-    let result = env.call_method(activity_ref.as_obj(), "getVolumePercent", "()I", &[])?;
-
-    Ok(result.i()?)
+    with_jni_activity(|env, activity_ref| {
+        let result = env.call_method(activity_ref, "getVolumePercent", "()I", &[])?;
+        Ok(result.i()?)
+    })
 }
 
 pub async fn get_position() -> anyhow::Result<u64> {
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow::anyhow!("get_position: JNI Context not initialized"))?;
-
-    let mut env = vm.attach_current_thread()?;
-    let result = env.call_method(activity_ref.as_obj(), "getPosition", "()I", &[])?;
-
-    Ok(result.i()? as u64)
+    with_jni_activity(|env, activity_ref| {
+        let result = env.call_method(activity_ref, "getPosition", "()I", &[])?;
+        Ok(result.i()? as u64)
+    })
 }
 
 pub async fn seek_to(position_ms: u64) -> anyhow::Result<()> {
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow::anyhow!("seek_to: JNI Context not initialized"))?;
-
-    let mut env = vm.attach_current_thread()?;
-    env.call_method(
-        activity_ref.as_obj(),
-        "seekTo",
-        "(I)V",
-        &[JValue::Int(position_ms as i32)],
-    )?;
-
-    Ok(())
+    with_jni_activity(|env, activity_ref| {
+        call_java_method(
+            env,
+            activity_ref,
+            "seekTo",
+            "(I)V",
+            &[JValue::Int(position_ms as i32)],
+        )
+    })
 }
 
 pub async fn show_text(text: &str, duration_ms: i32) -> anyhow::Result<()> {
     debug!("show_text text={:?}, duration_ms={}", text, duration_ms);
 
-    let (vm, activity_ref) = JNI_CONTEXT
-        .get()
-        .ok_or_else(|| anyhow::anyhow!("show_text: JNI Context not initialized"))?;
-    let mut env = vm.attach_current_thread()?;
+    with_jni_activity(|env, activity_ref| {
+        let text_j = env.new_string(text)?;
+        let duration_j = jint::from(duration_ms);
 
-    let text_j = env.new_string(text)?;
-    let duration_j = jint::from(duration_ms);
-
-    env.call_method(
-        activity_ref.as_obj(),
-        "showText",
-        "(Ljava/lang/String;I)V",
-        &[JValue::Object(&text_j), JValue::Int(duration_j)],
-    )?;
-
-    // env.call_method(
-    //     activity_ref.as_obj(),
-    //     "showText",
-    //     "(Ljava/lang/String;I)V",
-    //     &[JValue::Object(text_j.into()), JValue::Int(duration_j)],
-    // )?;
-
-    Ok(())
+        call_java_method(
+            env,
+            activity_ref,
+            "showText",
+            "(Ljava/lang/String;I)V",
+            &[JValue::Object(&text_j), JValue::Int(duration_j)],
+        )
+    })
 }
 
 // // TODO: getting localized strings into Rust: `show_text()` sends raw UTF-8text over JNI; in order server to stay

@@ -18,6 +18,7 @@ fi
 
 # prepend required tools to PATH
 export PATH="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/:$ANDROID_HOME/cmdline-tools/latest/bin/:$ANDROID_HOME/platform-tools/:$BUILD_TOOLS:$PATH"
+echo PATH=$PATH
 
 # extract version from Cargo.toml for versionName and source code
 VERSION=$(grep -m1 '^version =' ./Cargo.toml | cut -d'"' -f2)
@@ -27,8 +28,10 @@ if [ -z "$VERSION" ]; then
 fi
 
 mkdir -p ./android/libs/
+
 echo "compiling Rust code as shared .so lib..."
 mkdir -p android/app/src/main/jniLibs/armeabi-v7a
+export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang++"
 cargo build --target armv7-linux-androideabi --release --features android || exit
 
 F="target/armv7-linux-androideabi/release/libsmartertv.so"
@@ -66,7 +69,7 @@ echo "compiling Java code..."
 javac --release 11 \
     -Xlint:deprecation -Xdiags:verbose \
     -d ./obj \
-    -classpath $PLATFORM \
+    -classpath "$PLATFORM" \
     -sourcepath ./src:./gen \
     ./src/com/smartertv/app/SmarterTVActivity.java \
     ./gen/com/smartertv/app/R.java || exit

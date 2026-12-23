@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.media.AudioManager;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +21,7 @@ import android.view.WindowInsetsController;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -51,7 +53,7 @@ public class SmarterTVActivity extends Activity {
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
         );
     }
-        
+
     private void applyFullscreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (getWindow().getInsetsController() != null) {
@@ -69,7 +71,7 @@ public class SmarterTVActivity extends Activity {
             }
         } else {
             applyFullscreenLegacy();
-        } 
+        }
     }
 
     // rotation lands here instead of destroying/recreating the Activity
@@ -85,6 +87,17 @@ public class SmarterTVActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyFullscreen();
+        if (videoView != null && videoView.isPlaying()) {
+            videoView.resume();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (videoView != null && videoView.isPlaying()) {
+            videoView.suspend();
+        }
     }
 
     // keeps playback if OS still recreates us (low-memory kill, locale change,
@@ -116,16 +129,22 @@ public class SmarterTVActivity extends Activity {
 
                 if (videoView == null) {
                     Log.e(TAG, "playVideo: videoView is null");
+                    showText("VideoView not available", 5000);
                     return;
                 }
 
                 currentUri = Uri.parse(url);
-                videoView.stopPlayback();
                 videoView.setVideoURI(currentUri);
-                videoView.requestFocus();
                 videoView.start();
+
+                Log.d(TAG, "playVideo: playback started for URL=" + url);
+            } catch (IllegalArgumentException e) {
+                Log.e(TAG, "playVideo: invalid URL format: " + url, e);
+                showText("Invalid URL format", 5000);
             } catch (Exception e) {
-                Log.e(TAG, "playVideo: failed to play video in VideoView: ", e);
+                String err = mapMediaPlayerError(e);
+                Log.e(TAG, "playVideo: failed to play video: url=" + url + ", title=" + title + " => " + err, e);
+                showText(err, 5000);
             }
         });
     }
@@ -140,7 +159,7 @@ public class SmarterTVActivity extends Activity {
                 if (pause) {
                     videoView.pause();
                 } else {
-                    videoView.start();
+                    videoView.resume();
                 }
             } catch (Exception e) {
                 Log.e(TAG, "setPause: failed: ", e);
@@ -212,14 +231,19 @@ public class SmarterTVActivity extends Activity {
         videoView = findViewById(R.id.videoview);
         overlayText = findViewById(R.id.overlay_text);
 
+        if (videoView == null) {
+            Log.e(TAG, "onCreate: layout did not bind VideoView correctly");
+        }
+
+        // detailed MediaPlayer error logging with what/extra code mapping
         if (videoView != null) {
             videoView.setOnErrorListener((mp, what, extra) -> {
-                Log.e(TAG, "onCreate: VideoView error what=" + what + ", extra=" + extra);
-                showText(getString(R.string.msg_playback_failed), 5000);
+                String err = mapVideoViewError(what, extra);
+                Log.e(TAG, "VideoView error what=" + what + ", extra=" + extra + ": " + err +
+                    " (URL=" + (currentUri != null ? currentUri : "null") + ")");
+                showText(err, 5000);
                 return true;
             });
-        } else {
-            Log.e(TAG, "onCreate: layout did not bind VideoView correctly");
         }
 
         startServerOnce();
@@ -253,7 +277,7 @@ public class SmarterTVActivity extends Activity {
     }
 
     /**
-     * Resolves the default directory for local video files and downloads.
+     * Resolves default directory for local video files and downloads
      *
      * We deliberately use the app-specific external directory
      * (/sdcard/Android/data/com.smartertv.app/files/Movies) instead of the
@@ -265,9 +289,9 @@ public class SmarterTVActivity extends Activity {
      * - scoped storage (API 29+) forbids direct native writes into shared
      *   volumes such as /sdcard/Movies, while the app-specific directory
      *   keeps working on every supported API level (21+);
-     * - the directory is removed automatically when the app is uninstalled.
+     * - the directory is removed automatically when the app is uninstalled
      *
-     * Falls back to internal storage when external storage is not mounted.
+     * Falls back to internal storage when external storage is not mounted
      */
     private String resolveLocalDir() {
         File dir = null;
@@ -286,6 +310,11 @@ public class SmarterTVActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        serverStarted = false; // Reset so next start re-registers JNI context with new Activity
+        if (videoView != null) {
+            videoView.stopPlayback();
+            videoView = null;
+        }
         stopServerNative();
         super.onDestroy();
     }
@@ -303,7 +332,6 @@ public class SmarterTVActivity extends Activity {
                 Log.d(TAG, "handleIntent: playing URL in VideoView: " + uri);
                 currentUri = uri;
                 videoView.setVideoURI(uri);
-                videoView.requestFocus();
                 videoView.start();
             }
         }
@@ -359,5 +387,54 @@ public class SmarterTVActivity extends Activity {
                 Log.e(TAG, "seekTo: failed: ", e);
             }
         });
+    }
+
+    /**
+     * Maps MediaPlayer error codes to human-readable messages
+     *
+     * MediaPlayer.MEDIA_ERROR_UNKNOWN (what=1) with extra codes:
+     *   -1004: unsupported format/codec
+     *   -1007: malformed stream
+     *   -1010: unsupported file type
+     *   -1008: unsupported audio codec
+     *   -1009: unsupported video codec
+     */
+    private static String mapVideoViewError(int what, int extra) {
+        switch (what) {
+            case MediaPlayer.MEDIA_ERROR_UNKNOWN: // 1
+                switch (extra) {
+                    case -1004: return "Unsupported format or codec";
+                    case -1007: return "Malformed stream";
+                    case -1010: return "Unsupported file type";
+                    case -1008: return "Unsupported audio codec";
+                    case -1009: return "Unsupported video codec";
+                    default: return "Unknown media error (extra=" + extra + ")";
+                }
+            case MediaPlayer.MEDIA_ERROR_SERVER_DIED: // 100
+                return "Media server died";
+            case MediaPlayer.MEDIA_ERROR_IO: // -1004 can also be IO
+                return "I/O error accessing stream";
+            default:
+                return "MediaPlayer error (what=" + what + ", extra=" + extra + ")";
+        }
+    }
+
+    /**
+     * Maps a generic exception from playVideo to a human-readable message
+     */
+    private static String mapMediaPlayerError(Exception e) {
+        String name = e.getClass().getSimpleName();
+        String msg = e.getMessage() != null ? e.getMessage() : "";
+
+        if (msg.contains("404") || msg.contains("403")) {
+            return "Media source error (HTTP 403/404)";
+        }
+        if (msg.contains("timeout") || msg.contains("Timeout")) {
+            return "Network timeout";
+        }
+        if (name.contains("Illegal") || msg.contains("format")) {
+            return "Unsupported format or codec";
+        }
+        return "Playback error: " + name + (msg.isEmpty() ? "" : (" - " + msg));
     }
 }

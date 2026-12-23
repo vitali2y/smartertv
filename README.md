@@ -56,36 +56,48 @@ on SBC, server, laptop, desktop, Android Smart TV, tablet or even smartphone.
 
 
 #### Client
-`Control Panel` is an ordinary Firefox extension (why browser extension? because you can play movie
+`SmarterTV Control Panel` is an ordinary Firefox extension (why browser extension? because you can play movie
 (or save it locally for further playing) from visited video streaming site directly by `SmarterTV` `Engine`,
-connected to monitor or running on your Smart TV device). Upon startup `Control Panel` automatically recognizes where (which IP) `SmarterTV` `Engine` is running on.
+connected to monitor or running on your Smart TV device). Think about it as a `SmarterTV` remote control.
+Upon startup `Control Panel` automatically recognizes where (which IP) `SmarterTV` `Engine` is running on.
 
 
 ### Installation
 
 #### Server
- 1. Download the latest binary for Linux (more builds for different SBCs are coming) from [Releases](https://github.com/vitali2y/smartertv/releases), or build from sources as below:
-
+ 1. Download the latest binary for Linux (`smartertv-linux-x86_64` for ordinary Linux by default,
+`smartertv-linux-aarch64` is binary for Raspberry Pi 4; more builds for different SBCs are coming)
+from [Releases](https://github.com/vitali2y/smartertv/releases), or build from sources as below:
 ```shell
 git clone https://github.com/vitali2y/smartertv.git && \
   cd smartertv && \
   cargo b --release && \
   strip target/release/smartertv && \
-  mv target/release/smartertv ~/.cargo/bin/
+  mv target/release/smartertv ~/.cargo/bin/ &&
+  cargo r --example gen_ts --release
 ```
 ***IMPORTANT:***
  * standard `mpv` video player have to be installed and available on `$PATH`,
  * `android-ndk-r21e-linux-x86_64.zip` is used for cross-compilation for Android Smart TV.
-
  2. Building `Smarter TV` Android app (`server/android/target/smartertv.apk`):
 ```shell
 cd server && ./android/build.sh && cd -
+```
+ 3. Installing `smartertv.apk` on Android device (click on installed `Smarter TV` icon
+after installation):
+```shell
+adb devices  # check list of attached devices, e. g. 192.168.10.133
+adb connect 192.168.10.133   # connect to your Android Smart TV
+adb -s 192.168.10.133 install -t -r smartertv.apk
+adb -s 192.168.10.133 logcat -s smartertv SmarterTV  # checking logs on device
 ```
 
 
 #### Client
 
-Download [SmarterTV Firefox extension](https://addons.mozilla.org/addon/smartertv/) from official Mozilla Firefox Add-ons site and install it on your desktop's or Android's Firefox, or build from sources as below:
+Download [SmarterTV Firefox extension](https://addons.mozilla.org/addon/smartertv/)
+(AKA `SmarterTV Control Panel`) from official Mozilla Firefox Add-ons site and
+install it on your desktop's or Android's Firefox, or build from sources as below:
 
 ```shell
 cd client/webext && ./build.sh && cd -
@@ -125,6 +137,10 @@ The `--local` flag specifies the directory where intercepted videos are stored.
 
 
 #### Client
+
+Your installed SmarterTV Firefox extension (`SmarterTV Control Panel`) is a remote control
+for preliminary installed and running `smartertv` server (do not forget to double check
+and change, if required, the IP address of your `smartertv` server: "Setup" -> "Cast URL").
 
  1. Start watching already predefined channels under `local` (Ukrainian) and `english` channel sets
 (both lists can be updated or expanded, and new channel sets with their own channels can also be added)
