@@ -31,11 +31,13 @@ pub async fn get_config(state: Arc<Mutex<AppState>>) -> Result<impl warp::Reply,
 #[utoipa::path(put, path = "/volume/{volume}", params(("volume" = u8, Path, description = "Volume direction (1 = +10, 0 = -10)")), responses((status = 200, description = "Set volume", body = ApiResponse)))]
 pub async fn set_volume(
     volume: u8,
-    state: std::sync::Arc<tokio::sync::Mutex<AppState>>,
+    state: std::sync::Arc<Mutex<AppState>>,
 ) -> anyhow::Result<impl warp::Reply> {
-    log::debug!("set_volume: direction; {}, state: {:?}", volume, state);
-
     let mut app_state = state.lock().await;
+    debug!(
+        "set_volume: direction: {volume}, current_state: {:?}",
+        app_state.volume
+    );
 
     let step: i16 = if volume == 0 { -10 } else { 10 };
     let current = app_state.volume as i16;
@@ -57,6 +59,10 @@ pub async fn set_volume(
 }
 
 #[utoipa::path(put, path = "/seek/{seek}", params(("seek" = u8, Path, description = "Seek direction (1 = +10s, 0 = -10s)")), responses((status = 200, description = "Seek", body = ApiResponse)))]
+// TODO: seek prolly won't work: mpv's session implements onSeekTo but not onFastForward/onRewind, and
+// media keys for FF/REW hit the default no-op callbacks; panel-seeking mpv would need
+// MediaController.getTransportControls().seekTo(pos) (via MediaSessionManager.getActiveSessions,
+// which needs notification-listener access)
 pub async fn seek(
     direction: u8,
     state: Arc<Mutex<AppState>>,
@@ -158,8 +164,8 @@ pub async fn change_channel(
     Ok(warp::reply::json(&ApiResponse { code: Some(0) }))
 }
 
-/// Probes an HLS/m3u8 stream for features that Android MediaPlayer may not support.
-/// Returns a human-readable warning if potential incompatibilities are detected.
+// probes an HLS/m3u8 stream for features that Android MediaPlayer may not support
+// (returns a human-readable warning if potential incompatibilities are detected)
 #[cfg(feature = "android")]
 async fn probe_stream_format(url: &str) -> Option<String> {
     let client = reqwest::Client::new();
@@ -168,7 +174,7 @@ async fn probe_stream_format(url: &str) -> Option<String> {
         None => return None,
     };
 
-    // Check for DRM / encryption (MediaPlayer may not support Widevine/FairPlay/PlayReady)
+    // check for DRM / encryption (MediaPlayer may not support Widevine/FairPlay/PlayReady)
     if content.contains("#EXT-X-KEY:METHOD=") {
         let method = content
             .split("#EXT-X-KEY:METHOD=")
@@ -184,47 +190,47 @@ async fn probe_stream_format(url: &str) -> Option<String> {
         }
     }
 
-    // Check for HEVC/H.265 codec (MediaPlayer support varies by device/API level)
+    // check for HEVC/H.265 codec (MediaPlayer support varies by device/API level)
     if content.contains("CODECS=\"hev") || content.contains("CODECS=\"hvc") {
         return Some("HEVC/H.265 codec may not be supported by MediaPlayer".to_string());
     }
 
-    // Check for AC3/E-AC3 audio (MediaPlayer support varies by device)
+    // check for AC3/E-AC3 audio (MediaPlayer support varies by device)
     if content.contains("CODECS=\"ac-3") || content.contains("CODECS=\"ec-3") {
         return Some("AC3/E-AC3 audio codec may not be supported by MediaPlayer".to_string());
     }
 
-    // Check for DASH manifest (MediaPlayer has limited DASH support pre-API 30)
+    // check for DASH manifest (MediaPlayer has limited DASH support pre-API 30)
     if url.contains(".mpd") || content.contains("#EXT-X-MAP") {
         return Some("DASH/fMP4 segments may not be supported by MediaPlayer".to_string());
     }
 
-    // Check for very high resolution (4K+) that may strain software decoding
+    // check for very high resolution (4K+) that may strain software decoding
     if content.contains("RESOLUTION=3840x") || content.contains("RESOLUTION=4096x") {
         return Some("4K+ resolution may exceed MediaPlayer decoding capabilities".to_string());
     }
 
-    // Check for unknown/unsupported audio codec profiles
+    // check for unknown/unsupported audio codec profiles
     if content.contains("CODECS=\"mp4a.40.34") {
         return Some("FLAC audio in HLS may not be supported by MediaPlayer".to_string());
     }
 
-    // Check for Opus audio (not widely supported by MediaPlayer in HLS)
+    // check for Opus audio (not widely supported by MediaPlayer in HLS)
     if content.contains("CODECS=\"opus") {
         return Some("Opus audio codec may not be supported by MediaPlayer".to_string());
     }
 
-    // Check for AV1 video codec (very limited MediaPlayer support)
+    // check for AV1 video codec (very limited MediaPlayer support)
     if content.contains("CODECS=\"av01") {
         return Some("AV1 video codec may not be supported by MediaPlayer".to_string());
     }
 
-    // Check for VP9 video codec (limited MediaPlayer support in HLS)
+    // check for VP9 video codec (limited MediaPlayer support in HLS)
     if content.contains("CODECS=\"vp9") {
         return Some("VP9 video codec may not be supported by MediaPlayer".to_string());
     }
 
-    None // No obvious issues detected
+    None // no obvious issues detected
 }
 
 #[utoipa::path(put, path = "/play/{url}", params(("url", Path, description = "Media m3u8 URL to play", example = "https://assets.afcdn.com/video49/20210722/v_645516.m3u8"), PlayParams), responses((status = 500, description = "Internal Server Error"), (status = 200, description = "Start playback", body = ApiResponse)))]
@@ -233,16 +239,16 @@ pub async fn play(
     query: PlayParams,
     state: Arc<Mutex<AppState>>,
 ) -> Result<impl warp::Reply, anyhow::Error> {
-    debug!("play: {url}");
+    debug!("play: url: {url}");
     let decoded_url = decode(&url).expect("decode failed").to_string();
     let file_name = query.file_name.clone().unwrap_or_default();
     let mut app_state = state.lock().await;
 
-    // Probe stream format for Android compatibility before dispatching to playVideo()
+    // probe stream format for Android compatibility before dispatching to playVideo()
     #[cfg(feature = "android")]
     {
         if let Some(warning) = probe_stream_format(&decoded_url).await {
-            debug!("Stream probe warning: {warning}");
+            debug!("stream probe warning: {warning}");
         }
     }
 
@@ -284,7 +290,7 @@ pub async fn download(
     query: DownloadParams,
     state: Arc<Mutex<AppState>>,
 ) -> Result<impl warp::Reply, anyhow::Error> {
-    debug!("download: {url}");
+    debug!("download: url: {url}");
     let decoded_url = decode(&url).expect("decode failed").to_string();
     let file_name = query.file_name.clone();
 
@@ -386,10 +392,12 @@ pub async fn pause(
     state: Arc<Mutex<AppState>>,
 ) -> Result<impl warp::Reply, anyhow::Error> {
     let mut app_state = state.lock().await;
+    debug!(
+        "pause: pause: {pause}, current_state: {:?}",
+        app_state.player_state
+    );
+
     let pause_val = if pause == 0 { "yes" } else { "no" };
-
-    debug!("pause: app_state: {app_state:?}");
-
     app_state
         .send_mpv_command(vec!["set", "pause", pause_val])
         .await?;

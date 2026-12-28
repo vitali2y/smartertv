@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #
-# Building FF extension with version embedding
+# Build FF extension (SmarterTV Control Panel)
 #
 # cd client/webext && ./build.sh && cd -
 #

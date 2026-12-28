@@ -92,6 +92,18 @@ adb -s 192.168.10.133 install -t -r smartertv.apk
 adb -s 192.168.10.133 logcat -s smartertv SmarterTV  # checking logs on device
 ```
 
+*Note for older Android TVs*: if the built-in `VideoView/MediaPlayer` cannot play an
+intercepted stream (typically TLS trust failures on Android 5.x, or unsupported HLS),
+`SmarterTV` automatically falls back to [mpv-android (is.xyz.mpv)](https://f-droid.org/packages/is.xyz.mpv/)
+through an ACTION_VIEW Intent. In such case install a recent `mpv-android` build that
+still supports your API level (e.g. I've installed
+`is.xyz.mpv_2026-04-25-release-1046_minAPI21(armeabi-v7a)(nodpi)_apkmirror.com.apk`
+(minAPI 21) from [here](https://www.apkmirror.com/apk/prismriver-media/mpv-android/mpv-android-2026-04-25-release-release/mpv-android-2026-04-25-release-2-android-apk-download/)
+on `Philips 40PFT6510/12` Android 2015 TV set running **Android TV 5 Lollipop** on MediaTek MT5593) -
+so its bundled CA bundle trusts modern certificates; the newest GitHub release requires
+Android 6+. Such fallback streams are controlled with the TV remote (pause/seek),
+while volume still works from `Control Panel` because it adjusts the system audio stream.
+
 
 #### Client
 

@@ -217,7 +217,7 @@ pub async fn run_server(args: CliArgs) {
         tokio::time::sleep(Duration::from_millis(2200)).await;
 
         // additional hint directing users to Control Panel web UI (shown right after version)
-        let control_panel_msg = format!("Please use SmarterTV Control Panel...");
+        let control_panel_msg = format!("Please use SmarterTV Control Panel now...");
         {
             let mut st = state.lock().await;
             let _ = st

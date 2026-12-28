@@ -14,7 +14,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -35,7 +37,10 @@ public class SmarterTVActivity extends Activity {
     private VideoView videoView;
     private TextView overlayText;
     private Uri currentUri;
+    private String currentTitle = "";
     private boolean serverStarted = false;
+    private boolean mpvFallbackTried = false;
+    private boolean mpvActive = false;
 
     static {
         System.loadLibrary("smartertv");
@@ -126,6 +131,9 @@ public class SmarterTVActivity extends Activity {
         runOnUiThread(() -> {
             try {
                 Log.d(TAG, "playVideo: URL=" + url + ", title=" + title);
+                currentTitle = title != null ? title : "";
+                mpvFallbackTried = false;
+                mpvActive = false;
 
                 if (videoView == null) {
                     Log.e(TAG, "playVideo: videoView is null");
@@ -149,9 +157,43 @@ public class SmarterTVActivity extends Activity {
         });
     }
 
+    private void playVideoMpv(String url, String title) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(Uri.parse(url), "video/*");
+            intent.setClassName("is.xyz.mpv", "is.xyz.mpv.MPVActivity");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (title != null && !title.isEmpty()) {
+                intent.putExtra(Intent.EXTRA_TITLE, title);
+                intent.putExtra("title", title);
+            }
+            startActivity(intent);
+            mpvActive = true;
+            Log.d(TAG, "playVideoMpv: launched mpv for " + url);
+        } catch (Exception e) {
+            Log.e(TAG, "playVideoMpv: failed (is is.xyz.mpv installed?)", e);
+            showText("Playback failed - install mpv-android (is.xyz.mpv) for this stream", 5000);
+        }
+    }
+
+    private void dispatchMediaKey(int keyCode) {
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        long t = SystemClock.uptimeMillis();
+        am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, keyCode, 0));
+        am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, keyCode, 0));
+    }
+
     public void setPause(boolean pause) {
         runOnUiThread(() -> {
             try {
+                if (mpvActive) {
+                    // mpv-android exposes a MediaSession (onPause/onPlay); route keys to it
+                    dispatchMediaKey(pause ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
+                    return;
+                }
                 if (videoView == null) {
                     Log.e(TAG, "setPause: videoView is null");
                     return;
@@ -159,7 +201,7 @@ public class SmarterTVActivity extends Activity {
                 if (pause) {
                     videoView.pause();
                 } else {
-                    videoView.resume();
+                    videoView.start();
                 }
             } catch (Exception e) {
                 Log.e(TAG, "setPause: failed: ", e);
@@ -241,7 +283,14 @@ public class SmarterTVActivity extends Activity {
                 String err = mapVideoViewError(what, extra);
                 Log.e(TAG, "VideoView error what=" + what + ", extra=" + extra + ": " + err +
                     " (URL=" + (currentUri != null ? currentUri : "null") + ")");
-                showText(err, 5000);
+                if (!mpvFallbackTried && currentUri != null) {
+                    mpvFallbackTried = true;
+                    showText("VideoView failed (" + err + "); trying mpv...", 3000);
+                    try { videoView.stopPlayback(); } catch (Exception ignored) {}
+                    playVideoMpv(currentUri.toString(), currentTitle);
+                } else {
+                    showText(err, 5000);
+                }
                 return true;
             });
         }
@@ -393,27 +442,36 @@ public class SmarterTVActivity extends Activity {
      * Maps MediaPlayer error codes to human-readable messages
      *
      * MediaPlayer.MEDIA_ERROR_UNKNOWN (what=1) with extra codes:
-     *   -1004: unsupported format/codec
-     *   -1007: malformed stream
-     *   -1010: unsupported file type
-     *   -1008: unsupported audio codec
-     *   -1009: unsupported video codec
+     *   -1004 (MEDIA_ERROR_IO): network/I/O error (HTTP 403/404, TLS, token)
+     *   -1007 (MEDIA_ERROR_MALFORMED): malformed stream
+     *   -1010 (MEDIA_ERROR_UNSUPPORTED): unsupported format/codec
+     *   -110  (MEDIA_ERROR_TIMED_OUT): network timeout
      */
     private static String mapVideoViewError(int what, int extra) {
         switch (what) {
             case MediaPlayer.MEDIA_ERROR_UNKNOWN: // 1
                 switch (extra) {
-                    case -1004: return "Unsupported format or codec";
-                    case -1007: return "Malformed stream";
-                    case -1010: return "Unsupported file type";
-                    case -1008: return "Unsupported audio codec";
-                    case -1009: return "Unsupported video codec";
-                    default: return "Unknown media error (extra=" + extra + ")";
+                    case MediaPlayer.MEDIA_ERROR_IO:          // -1004
+                        return "Network/I/O error (HTTP 403/404, TLS, token?)";
+                    case MediaPlayer.MEDIA_ERROR_MALFORMED:   // -1007
+                        return "Malformed stream";
+                    case MediaPlayer.MEDIA_ERROR_UNSUPPORTED: // -1010
+                        return "Unsupported format or codec";
+                    case MediaPlayer.MEDIA_ERROR_TIMED_OUT:   // -110
+                        return "Network timeout";
+                    default:
+                        return "Unknown media error (extra=" + extra + ")";
                 }
             case MediaPlayer.MEDIA_ERROR_SERVER_DIED: // 100
                 return "Media server died";
-            case MediaPlayer.MEDIA_ERROR_IO: // -1004 can also be IO
-                return "I/O error accessing stream";
+            case MediaPlayer.MEDIA_ERROR_IO:          // -1004 (also delivered as 'what')
+                return "Network/I/O error (HTTP 403/404, TLS, token?)";
+            case MediaPlayer.MEDIA_ERROR_MALFORMED:   // -1007
+                return "Malformed stream";
+            case MediaPlayer.MEDIA_ERROR_UNSUPPORTED: // -1010
+                return "Unsupported format or codec";
+            case MediaPlayer.MEDIA_ERROR_TIMED_OUT:   // -110
+                return "Network timeout";
             default:
                 return "MediaPlayer error (what=" + what + ", extra=" + extra + ")";
         }

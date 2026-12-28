@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #
-# Building web app for debugging with version embedding
+# Build web app (SmarterTV Control Panel) for debugging
 #
 # cd client/webext && ./debug.sh && cd -
 #

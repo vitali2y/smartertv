@@ -12,9 +12,9 @@ urls = [
     "http://iptv.prosto.tv:7000/ch91/video.m3u8",                       # Европа
     "http://iptv.prosto.tv:7000/ch98/video.m3u8",                       # 36.6 TV
     "http://iptv.prosto.tv:7000/ch103/video.m3u8",                      # Кус кус
-    "https://ext.cdn.nashnet.tv/228.0.0.71/index.m3u8",
+    "https://ext.cdn.nashnet.tv/228.0.0.71/index.m3u8",                 # Суспільне Крим
     "https://ext.cdn.nashnet.tv/228.0.0.141/index.m3u8",                # Суспільне культура
-    "http://cdn10.live-tv.od.ua:8081/itvrv/abr/playlist.m3u8",
+    "http://cdn10.live-tv.od.ua:8081/itvrv/abr/playlist.m3u8",          # ITV
     "https://kie2.cdn.i-ua.tv/hlsme/iuatv.m3u8",
     "http://stream.ntktv.ua/s/ntk/ntk.m3u8",                            # НТК HD
     "http://live.m2.tv/hls3/stream.m3u8",

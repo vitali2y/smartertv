@@ -89,6 +89,10 @@ const app = async () => {
 
   let pauseStatus = false;
 
+  // restore pause status from storage (survives popup close/reopen)
+  const storedPause = await mockStorage.local.get({ pauseStatus: false });
+  pauseStatus = storedPause.pauseStatus === true;
+
   // actions: purely dumb remote commands
   const actions = {
     setup: () => show('setup'),
@@ -149,6 +153,7 @@ const app = async () => {
       try {
         await SmarterTV.pause(pauseStatus);
         pauseStatus = !pauseStatus;
+        await mockStorage.local.set({ pauseStatus: pauseStatus });
         showMsg(pauseStatus ? "Paused" : "Playing...");
       }
       catch (e) { console.error(e); showMsg(e.message); }
