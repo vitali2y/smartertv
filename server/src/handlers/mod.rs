@@ -102,9 +102,22 @@ pub async fn change_set(
     let channel = app_state.config.channels[app_state.set_index]
         .first()
         .cloned();
+
+    // skip previously failed URLs (ignored until server restart)
+    if let Some((url, _name)) = &channel {
+        let failed_urls_guard = app_state.failed_urls.lock().unwrap();
+        if failed_urls_guard.contains(url) {
+            debug!("change_set: skipping previously failed URL: {url}");
+            return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+        }
+    }
+
     if let Some((url, name)) = channel {
         app_state
             .send_mpv_command(vec!["loadfile", &url, "replace"])
+            .await?;
+        app_state
+            .send_mpv_command(vec!["set", "pause", "no"])
             .await?;
 
         // display channel name if available, otherwise URL
@@ -144,6 +157,15 @@ pub async fn change_channel(
         app_state.config.channels[app_state.set_index][app_state.channel_index].clone();
     app_state.play_file_name = name.clone();
 
+    // skip previously failed URLs (ignored until server restart)
+    {
+        let failed_urls_guard = app_state.failed_urls.lock().unwrap();
+        if failed_urls_guard.contains(&url) {
+            debug!("change_channel: skipping previously failed URL: {url}");
+            return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+        }
+    }
+
     // display channel name if available, otherwise URL
     let display_name = if name.is_empty() {
         url.clone()
@@ -154,6 +176,9 @@ pub async fn change_channel(
 
     app_state
         .send_mpv_command(vec!["loadfile", &url, "replace"])
+        .await?;
+    app_state
+        .send_mpv_command(vec!["set", "pause", "no"])
         .await?;
     app_state
         .send_mpv_command(vec!["show-text", &text, "3000"])
@@ -244,6 +269,15 @@ pub async fn play(
     let file_name = query.file_name.clone().unwrap_or_default();
     let mut app_state = state.lock().await;
 
+    // skip previously failed URLs (ignored until server restart)
+    {
+        let failed_urls_guard = app_state.failed_urls.lock().unwrap();
+        if failed_urls_guard.contains(&decoded_url) {
+            debug!("play: skipping previously failed URL: {url}");
+            return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+        }
+    }
+
     // probe stream format for Android compatibility before dispatching to playVideo()
     #[cfg(feature = "android")]
     {
@@ -294,6 +328,16 @@ pub async fn download(
     let decoded_url = decode(&url).expect("decode failed").to_string();
     let file_name = query.file_name.clone();
 
+    // skip previously failed URLs (ignored until server restart)
+    {
+        let state_lock = state.lock().await;
+        let failed_urls_guard = state_lock.failed_urls.lock().unwrap();
+        if failed_urls_guard.contains(&decoded_url) {
+            debug!("download: skipping previously failed URL: {url}");
+            return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+        }
+    }
+
     // determine what to display: file name if provided, otherwise the URL
     let display_name = if let Some(ref name) = file_name {
         if !name.is_empty() {
@@ -343,9 +387,14 @@ pub async fn download(
                 refresh_video_channel_set(&state, &download_dir).await;
             }
             Err(e) => {
-                error!("download failed for {video_url}: {e}");
+                let error_msg = e.to_string();
+                error!("download failed for {video_url}: {error_msg}");
                 if let Ok(mut app_state) = state.try_lock() {
-                    let text = format!("Download failed: {e}");
+                    {
+                        let mut guard = app_state.failed_urls.lock().unwrap();
+                        guard.insert(video_url.clone());
+                    }
+                    let text = format!("Download failed: {error_msg}");
                     let _ = app_state
                         .send_mpv_command(vec!["show-text", &text, "5000"])
                         .await;

@@ -30,7 +30,7 @@ body {
 }
 
 input {
-    width: 60%;
+    width: 80%;
     padding: .4rem;
     border: 1px solid #ccc;
     border-radius: 4px;
@@ -215,7 +215,10 @@ button:active {
 }
 
 .tab-panel {
-    padding: 0 4px;
+    height: 320px;
+    padding: 12px 8px;
+    overflow-y: auto;
+    box-sizing: border-box;
     animation: fadeIn 0.3s ease;
 }
 
@@ -260,20 +263,17 @@ button:active {
     transform: scale(0.95);
 }
 
-/* force #setup and #info to use the centered container */
+/* force #setup to use centered column */
 #setup > .screen-container,
 #info > .screen-container {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 100%;
-    min-height: 210px;
 }
 
 /* tab panels inside setup should fill the container */
 #setup .tab-panel {
-    flex: 1;
     width: 100%;
     max-width: 300px;
     overflow-y: auto;
@@ -328,6 +328,12 @@ button:active {
 .return-btn:active { transform: scale(0.95); }
 
 /* Info screen specific */
+#info {
+    height: 320px;
+    padding: 16px;
+    text-align: center;
+}
+
 #info .screen-container {
     padding: 16px;
     text-align: center;
@@ -349,7 +355,7 @@ button:active {
 /* Adjust form rows inside the 180px wide tab panels */
 #setup .form-row {
     width: 100%;
-    max-width: 180px;
+    max-width: 260px;
     margin: 6px 0;
 }
 
@@ -394,13 +400,4 @@ button:active {
     width: 24px;
     height: 24px;
     fill: currentColor;
-}
-
-/* Ensure checkbox is visible */
-.checkbox-container input[type='checkbox'] {
-    width: 18px;
-    height: 18px;
-    margin-right: 8px;
-    cursor: pointer;
-    accent-color: #000;
 }

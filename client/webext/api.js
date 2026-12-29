@@ -14,8 +14,11 @@
  */
 async function apiGet(endpoint) {
   const ipPort = await browser.storage.local.get({ castIP: '', castPort: '55025' });
+  if (!ipPort.castIP) {
+    throw new Error('No server IP configured - please set Cast IP in Setup');
+  }
   const url = `http://${ipPort.castIP}:${ipPort.castPort}${endpoint}`;
-  console.log("apiPut: url:", url);
+  console.log("apiGet: url:", url);
   try {
     const response = await fetch(url.toString());
     if (!response.ok) {
@@ -35,8 +38,10 @@ async function apiGet(endpoint) {
  * @returns {Promise<Object>}
  */
 async function apiPut(endpoint) {
-  // TODO: how to simplify below and do not double fetch from browser storage?
   const ipPort = await browser.storage.local.get({ castIP: '', castPort: '55025' });
+  if (!ipPort.castIP) {
+    throw new Error('No server IP configured - please set Cast IP in Setup');
+  }
   const url = `http://${ipPort.castIP}:${ipPort.castPort}${endpoint}`;
   console.log("apiPut: url:", url);
   try {
@@ -124,42 +129,48 @@ async function set(direction) {
 }
 
 async function discoverServer(port = 55025) {
-  const stored = await browser.storage.local.get("subnetPrefix");
+  const stored = await browser.storage.local.get(["subnetPrefix", "castPort"]);
+
+  const effectivePort = stored.castPort || port;
+
+  // use stored subnet first if available (fast path when server IP rarely changes)
   if (stored.subnetPrefix) {
-    const foundIp = await scanSubnet(stored.subnetPrefix, port);
+    const foundIp = await scanSubnet(stored.subnetPrefix, effectivePort, 300);
     if (foundIp) return foundIp;
   }
 
   console.log("searching for SmarterTV on common local networks...");
-  // TODO: can we do not hardcode these IPs below, but to get router's IP, and then scan its network?
   const commonSubnets = ["192.168.0", "192.168.1", "192.168.2", "192.168.10", "10.0.0"];
 
-  for (const subnet of commonSubnets) {
-    const foundIp = await scanSubnet(subnet, port);
-    if (foundIp) {
+  // scan all subnets concurrently for speed
+  const results = await Promise.all(
+    commonSubnets.map(subnet => scanSubnet(subnet, effectivePort, 300))
+  );
+
+  for (let i = 0; i < results.length; i++) {
+    if (results[i]) {
       // remember found subnet
-      await browser.storage.local.set({ subnetPrefix: subnet });
-      return foundIp;
+      await browser.storage.local.set({ subnetPrefix: commonSubnets[i] });
+      return results[i];
     }
   }
 
-  // nothing found - so, user has to enter IP manually
+  // nothing found - so, user has to enter IP manually, or startup server
   return null;
 }
 
-async function scanSubnet(baseIp, port) {
-  // console.log(`scanning ${baseIp}.0/24...`);
+async function scanSubnet(baseIp, port, timeoutMs = 300) {
   const promises = [];
   for (let i = 1; i <= 254; i++) {
-    promises.push(scanIp(`${baseIp}.${i}`, port));
+    promises.push(scanIp(`${baseIp}.${i}`, port, timeoutMs));
   }
   const results = await Promise.all(promises);
   return results.find(ip => ip !== null) || null;
 }
 
-async function scanIp(ip, port) {
+async function scanIp(ip, port, timeoutMs = 300) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1500);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     await fetch(`http://${ip}:${port}/config`, {
       signal: controller.signal,

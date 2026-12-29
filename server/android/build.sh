@@ -18,7 +18,6 @@ fi
 
 # prepend required tools to PATH
 export PATH="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/:$ANDROID_HOME/cmdline-tools/latest/bin/:$ANDROID_HOME/platform-tools/:$BUILD_TOOLS:$PATH"
-echo PATH=$PATH
 
 # extract version from Cargo.toml for versionName and source code
 VERSION=$(grep -m1 '^version =' ./Cargo.toml | cut -d'"' -f2)

@@ -49,7 +49,7 @@ html
         //- tab panels
         .tab-panels
           //- setup tab
-          .tab-panel(data-tab='setup', style='height: 320px;')
+          .tab-panel(data-tab='setup')
             .form-row
               label Cast URL
               input(type='text', baza-bind='castIP', placeholder='192.168.10.10')
@@ -70,19 +70,22 @@ html
                 svg(class='icon-intercept', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
                   use(xlink:href='#icon-intercept')
           //- about tab
-          .tab-panel.hidden(data-tab='about', style='height: 320px;')
+          .tab-panel.hidden(data-tab='about')
             svg(class='icon-logo', viewBox='0 0 32 32', aria-hidden='true')
               use(xlink:href='#icon-logo')
             .form-row
-              label Version
-              input(type='text', baza-bind='appVersion', value='{{VERSION}}', readonly)
+              label Server Version
+              input(type='text', baza-bind='serverVersion', readonly)
+            .form-row
+              label Client Version
+              input(type='text', baza-bind='clientVersion', readonly)
             .action-row
               button.return-btn.icon-btn(type='button', data-action='setupBack')
                 svg(class='icon-back', viewBox='0 0 24 24', aria-hidden='true', style='width: unset;  height: unset;')
                   use(xlink:href='#icon-back')
 
     //- info screen
-    #info(style='height: 320px;')
+    #info.tab-panel
       .screen-container
         h2 Info
         p(baza-bind='infoMsg')

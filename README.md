@@ -99,7 +99,7 @@ through an ACTION_VIEW Intent. In such case install a recent `mpv-android` build
 still supports your API level (e.g. I've installed
 `is.xyz.mpv_2026-04-25-release-1046_minAPI21(armeabi-v7a)(nodpi)_apkmirror.com.apk`
 (minAPI 21) from [here](https://www.apkmirror.com/apk/prismriver-media/mpv-android/mpv-android-2026-04-25-release-release/mpv-android-2026-04-25-release-2-android-apk-download/)
-on `Philips 40PFT6510/12` Android 2015 TV set running **Android TV 5 Lollipop** on MediaTek MT5593) -
+on my `Philips 40PFT6510/12` Android 2015 TV set running *Android TV 5 Lollipop* on MediaTek MT5593) -
 so its bundled CA bundle trusts modern certificates; the newest GitHub release requires
 Android 6+. Such fallback streams are controlled with the TV remote (pause/seek),
 while volume still works from `Control Panel` because it adjusts the system audio stream.
@@ -141,11 +141,12 @@ RUST_LOG=debug smartertv \
   --channels ./my_channels.toml \
   --cover ./my_cover.png \
   --addr 192.168.1.42 \
-  --port 55025 \
-  --local ~/Videos/
+  --port 8082 \
+  --local .
 ```
 
-The `--local` flag specifies the directory where intercepted videos are stored.
+The `--local` flag specifies the directory where intercepted videos, plus other local videos,
+are stored.
 
 
 #### Client

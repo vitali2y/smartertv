@@ -216,7 +216,7 @@ pub async fn run_server(args: CliArgs) {
         // wait for version message to finish before showing Control Panel hint
         tokio::time::sleep(Duration::from_millis(2200)).await;
 
-        // additional hint directing users to Control Panel web UI (shown right after version)
+        // additional hint directing users to Control Panel web UI
         let control_panel_msg = format!("Please use SmarterTV Control Panel now...");
         {
             let mut st = state.lock().await;
@@ -251,35 +251,69 @@ pub async fn run_server(args: CliArgs) {
             "--force-window",
             "--fullscreen",
             "--keep-open=always",
+            &cover_path, // start with cover image as splash
         ]);
-
-        // if we have at least one channel, start with it; otherwise show the cover
-        if !config.channels.is_empty() && !config.channels[0].is_empty() {
-            debug!("auto-playing first channel on Desktop");
-            mpv_cmd.arg(&config.channels[0][0].0);
-        } else {
-            mpv_cmd.arg(&cover_path);
-        }
 
         mpv_cmd.spawn().expect("cannot start mpv");
         tokio::time::sleep(Duration::from_secs(2)).await;
 
-        // show splash text via MPV IPC (version first, then Control Panel hint)
-        if let Ok(mut stream) = tokio::net::UnixStream::connect(&args.socket).await {
-            let splash_msg = format!(
-                "{{ \"command\": [\"show-text\", \"{} v{}\", \"2000\"] }}\n",
-                env!("CARGO_PKG_NAME"),
-                env!("CARGO_PKG_VERSION")
-            );
-            let _ = tokio::io::AsyncWriteExt::write_all(&mut stream, splash_msg.as_bytes()).await;
+        // show version splash on cover, then Control Panel hint, then auto-play
+        let state_for_startup = state.clone();
+        tokio::spawn(async move {
+            // wait for MPV IPC socket to be ready (up to 5 seconds)
+            let mpv_socket = {
+                let st = state_for_startup.lock().await;
+                st.mpv_socket.clone()
+            };
+            let mut ready = false;
+            for _ in 0..50 {
+                if std::path::Path::new(&mpv_socket).exists() {
+                    ready = true;
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
 
-            // Control Panel hint shown right after version
-            let control_panel_msg = format!(
-                "{{ \"command\": [\"show-text\", \"Please use SmarterTV Control Panel now...\", \"5000\"] }}\n"
-            );
-            let _ = tokio::io::AsyncWriteExt::write_all(&mut stream, control_panel_msg.as_bytes())
-                .await;
-        }
+            if !ready {
+                debug!("mpv socket not ready after 5s, skipping startup sequence");
+                return;
+            }
+
+            // version splash on cover
+            {
+                let mut st = state_for_startup.lock().await;
+                let splash_msg =
+                    format!("{} v{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+                let _ = st
+                    .send_mpv_command(vec!["show-text", &splash_msg, "2000"])
+                    .await;
+            }
+
+            tokio::time::sleep(Duration::from_millis(2200)).await;
+
+            // Control Panel hint
+            {
+                let mut st = state_for_startup.lock().await;
+                let control_panel_msg = "Please use SmarterTV Control Panel now...";
+                let _ = st
+                    .send_mpv_command(vec!["show-text", control_panel_msg, "5000"])
+                    .await;
+            }
+
+            // auto-play first channel after splash sequence (replaces cover image)
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            {
+                let mut st = state_for_startup.lock().await;
+                if !st.config.channels.is_empty() && !st.config.channels[0].is_empty() {
+                    let (url, name) = st.config.channels[0][0].clone();
+                    let _ = st.send_mpv_command(vec!["loadfile", &url, "replace"]).await;
+                    let _ = st.send_mpv_command(vec!["set", "pause", "no"]).await;
+                    debug!("auto-playing first channel on Desktop: {name}");
+                } else {
+                    debug!("no channels found in config: nothing to auto-play on Desktop");
+                }
+            }
+        });
     }
 
     // start HTTP server

@@ -1,7 +1,12 @@
 // Managing shared runtime states + MPV IPC command sending
 
 use log::{debug, error, warn};
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::HashMap,
+    collections::HashSet,
+    sync::{Arc, Mutex},
+    time::Instant,
+};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     {net::UnixStream, time::Duration},
@@ -32,7 +37,8 @@ pub struct AppState {
     pub play_file_name: String,
     pub download_file_name: String,
     pub playback_positions: HashMap<String, u64>,
-    pub current_playing_url: Option<String>,
+    pub current_playing_url: Arc<Mutex<Option<String>>>,
+    pub failed_urls: Arc<Mutex<HashSet<String>>>,
 }
 
 #[cfg(not(feature = "android"))]
@@ -60,12 +66,17 @@ impl AppState {
             play_file_name: String::new(),
             download_file_name: String::new(),
             playback_positions: HashMap::new(),
-            current_playing_url: None,
+            current_playing_url: Arc::new(Mutex::new(None)),
+            failed_urls: Arc::new(Mutex::new(HashSet::new())),
         };
 
+        let cover_path_clone = cover_path.clone();
+        let socket_path_clone = socket_path.clone();
+        let current_playing_url_clone = app_state.current_playing_url.clone();
+        let failed_urls_clone = app_state.failed_urls.clone();
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(3)).await;
-            if let Ok(mut stream) = UnixStream::connect(&socket_path).await {
+            if let Ok(mut stream) = UnixStream::connect(&socket_path_clone).await {
                 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
                 let enable_cmd =
@@ -85,8 +96,19 @@ impl AppState {
                     {
                         error!("mpv playback failed, restoring cover image");
 
+                        // track failed URL so it gets ignored until server restart
+                        let current_url = {
+                            let guard = current_playing_url_clone.lock().unwrap();
+                            guard.clone()
+                        };
+                        if let Some(failed_url) = current_url {
+                            let mut failed_urls_guard = failed_urls_clone.lock().unwrap();
+                            failed_urls_guard.insert(failed_url.clone());
+                            error!("added {failed_url} to failed URLs (ignored until restart)");
+                        }
+
                         let cover_cmd = serde_json::json!({
-                            "command": ["loadfile", cover_path, "replace"]
+                            "command": ["loadfile", cover_path_clone, "replace"]
                         })
                         .to_string()
                             + "\n";
@@ -124,8 +146,8 @@ impl AppState {
 
     pub async fn send_mpv_command(&mut self, command: Vec<&str>) -> anyhow::Result<()> {
         debug!(
-            "send_mpv_command: skip_pause_until: {:?}",
-            self.skip_pause_until
+            "send_mpv_command: skip_pause_until: skip_pause_until: {:?}, failed_urls: {:?}, current_playing_url: {:?}",
+            self.skip_pause_until, self.failed_urls, self.current_playing_url,
         );
 
         // position tracking: save/restore only for "Video" channel set
@@ -135,7 +157,11 @@ impl AppState {
 
             // save position of currently playing video before switching
             if is_video_set {
-                if let Some(prev_url) = &self.current_playing_url {
+                let prev_url = {
+                    let guard = self.current_playing_url.lock().unwrap();
+                    guard.clone()
+                };
+                if let Some(prev_url) = prev_url {
                     if let Ok(pos_ms) = self.get_mpv_position_ms().await {
                         self.playback_positions.insert(prev_url.clone(), pos_ms);
                         debug!("saved position {}ms for {}", pos_ms, prev_url);
@@ -143,7 +169,7 @@ impl AppState {
                 }
             }
 
-            self.current_playing_url = Some(url.to_string());
+            *self.current_playing_url.lock().unwrap() = Some(url.to_string());
             let restore_pos = if is_video_set {
                 self.playback_positions.get(*url).copied()
             } else {
@@ -239,7 +265,8 @@ impl AppState {
             play_file_name: String::new(), // TODO: deprecated?
             download_file_name: String::new(),
             playback_positions: HashMap::new(),
-            current_playing_url: None,
+            current_playing_url: Arc::new(Mutex::new(None)),
+            failed_urls: Arc::new(Mutex::new(HashSet::new())),
         }
     }
 
@@ -259,7 +286,11 @@ impl AppState {
 
                 // save position of currently playing video before switching
                 if is_video_set {
-                    if let Some(prev_url) = &self.current_playing_url {
+                    let prev_url = {
+                        let guard = self.current_playing_url.lock().unwrap();
+                        guard.clone()
+                    };
+                    if let Some(prev_url) = prev_url {
                         match crate::android::get_position().await {
                             Ok(pos_ms) => {
                                 self.playback_positions.insert(prev_url.clone(), pos_ms);
@@ -270,7 +301,7 @@ impl AppState {
                     }
                 }
 
-                self.current_playing_url = Some(url.to_string());
+                *self.current_playing_url.lock().unwrap() = Some(url.to_string());
                 let restore_pos = if is_video_set {
                     self.playback_positions.get(*url).copied()
                 } else {

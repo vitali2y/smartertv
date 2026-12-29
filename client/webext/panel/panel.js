@@ -37,6 +37,8 @@ const app = async () => {
     urlPattern: stored.urlPattern,
     activeSetupTab: 'setup', // default tab
     appVersion: '',          // will be filled from config
+    serverVersion: '',       // NEW: server version from /config
+    clientVersion: '{{VERSION}}',  // NEW: client version from build
     buildMode: 'extension'   // will be updated based on build type
   };
   window.setup = new Baza(setupModel, '#setup');
@@ -67,15 +69,45 @@ const app = async () => {
     });
   });
 
-  SmarterTV.getConfig().then(config => {
-    // update version in About tab
-    setup.model.appVersion = config.version || 'unknown';
-  }).catch(console.error);
+  // auto-discover server IP if not configured yet
+  if (!setup.model.castIP) {
+    try {
+      const foundIp = await SmarterTV.discoverServer(parseInt(setup.model.castPort) || 55025);
+      if (foundIp) {
+        setup.model.castIP = foundIp;
+        await browser.storage.local.set({ castIP: foundIp });
+        console.log("auto-discovered server IP:", foundIp);
+      }
+    } catch (e) {
+      console.error("auto-discovery failed:", e);
+    }
+  }
 
-  let pauseStatus = false;
+  // try /config immediately, retry every second for up to 10 seconds
+  // so that starting the server after opening the extension still updates the About tab
+  let retries = 0;
+  const tryConfig = async () => {
+    // clear cached config so we always fetch fresh from server
+    await browser.storage.local.remove('config');
+    try {
+      const config = await SmarterTV.getConfig();
+      setup.model.serverVersion = config.version || 'unknown';
+    } catch (_) {
+      if (retries++ < 10) {
+        setTimeout(tryConfig, 1000);
+      } else {
+        setup.model.serverVersion = 'not connected';
+        showMsg("Failed to connect - is your smartertv server running?");
+      }
+    }
+  };
+  tryConfig();
+
+
+  let pauseStatus = true;  // assume paused by default (auto-play starts paused)
 
   // restore pause status from storage (survives popup close/reopen)
-  const storedPause = await browser.storage.local.get({ pauseStatus: false });
+  const storedPause = await browser.storage.local.get({ pauseStatus: true });
   pauseStatus = storedPause.pauseStatus === true;
 
   // actions: purely dumb remote commands

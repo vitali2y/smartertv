@@ -32,6 +32,7 @@ PANEL_JS="panel.js"
 # embed version, build mode, and script names into panel.pug
 sed -i "s/{{VERSION}}/$VERSION/g" manifest.json
 sed -i "s/{{VERSION}}/$VERSION/g" panel.pug
+sed -i "s/{{VERSION}}/$VERSION/g" panel/panel.js
 sed -i "s/{{BUILD_MODE}}/extension/g" panel.pug
 sed -i "s/{{API_JS}}/$API_JS/g" panel.pug
 sed -i "s/{{PANEL_JS}}/$PANEL_JS/g" panel.pug

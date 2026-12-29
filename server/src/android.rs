@@ -120,7 +120,7 @@ pub extern "system" fn Java_com_smartertv_app_SmarterTVActivity_stopServerNative
     *ctx = None; // Clear the stale context so the next start can register fresh
 }
 
-// Calls a Java method on the Activity with contextual error logging
+// calls Java method on the Activity with contextual error logging
 // (wraps jni::JNIEnv::call_method so that failures include the method name
 // for easier debugging when the Activity has been destroyed)
 fn call_java_method(
@@ -135,7 +135,7 @@ fn call_java_method(
     Ok(())
 }
 
-// Run a closure with JNIEnv for current thread and the Activity's GlobalRef
+// run a closure with JNIEnv for current thread and the Activity's GlobalRef
 // (this avoids lifetime issues since JNIEnv borrows from AttachGuard which borrows from JavaVM)
 fn with_jni_activity<F, R>(f: F) -> anyhow::Result<R>
 where

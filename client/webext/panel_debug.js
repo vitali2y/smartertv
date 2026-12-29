@@ -49,9 +49,11 @@ const app = async () => {
     castIP: stored.castIP,
     castPort: stored.castPort,
     urlPattern: stored.urlPattern,
-    activeSetupTab: 'setup', // Default tab
-    appVersion: '', // Will be filled from config
-    buildMode: 'debug' // Will be updated based on build type
+    activeSetupTab: 'setup', // default tab
+    appVersion: '', // will be filled from config
+    serverVersion: '', // server version from /config
+    clientVersion: '{{VERSION}}', // client version from build
+    buildMode: 'debug' // will be updated based on build type
   };
   window.setup = new Baza(setupModel, '#setup');
 
@@ -81,11 +83,40 @@ const app = async () => {
     });
   });
 
-  // get config from SmarterTV API (which will proxy to real server if USE_PROXY=true)
-  SmarterTV.getConfig().then(config => {
-    // update version in About tab
-    setup.model.appVersion = config.version || 'unknown';
-  }).catch(console.error);
+  // auto-discover server IP if not configured yet
+  if (!setup.model.castIP) {
+    try {
+      const foundIp = await SmarterTV.discoverServer(setup.model.castPort);
+      if (foundIp) {
+        setup.model.castIP = foundIp;
+        await mockStorage.local.set({ castIP: foundIp });
+        console.log("auto-discovered server IP:", foundIp);
+      }
+    } catch (e) {
+      console.error("auto-discovery failed:", e);
+    }
+  }
+
+  // try /config immediately, retry every second for up to 10 seconds
+  // so that starting the server after opening the extension still updates the About tab
+  let retries = 0;
+  const tryConfig = async () => {
+    // clear cached config so we always fetch fresh from server
+    await mockStorage.local.remove('config');
+    try {
+      const config = await SmarterTV.getConfig();
+      setup.model.serverVersion = config.version || 'unknown';
+    } catch (_) {
+      if (retries++ < 10) {
+        setTimeout(tryConfig, 1000);
+      } else {
+        setup.model.serverVersion = 'not connected';
+        showMsg("Failed to connect - is your smartertv server running?");
+      }
+    }
+  };
+  tryConfig();
+
 
   let pauseStatus = false;
 
