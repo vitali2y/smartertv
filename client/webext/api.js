@@ -93,6 +93,14 @@ async function pause(pause = true) {
 }
 
 /**
+ * Toggle pause/play server-side (mpv `cycle pause` - always flips real state)
+ * @returns {Promise<Object>}
+ */
+async function togglePause() {
+  return apiPut('/pause/2');
+}
+
+/**
  * Change volume by direction
  * @param {number} direction - 1 to increase (+10), 0 to decrease (-10)
  * @returns {Promise<Object>}
@@ -129,43 +137,69 @@ async function set(direction) {
 }
 
 async function discoverServer(port = 55025) {
-  const stored = await browser.storage.local.get(["subnetPrefix", "castPort"]);
+  const stored = await browser.storage.local.get(["castIP", "subnetPrefix", "castPort"]);
 
   const effectivePort = stored.castPort || port;
 
+  // known server: probe it once instead of trusting blindly (self-heals stale IP)
+  if (stored.castIP) {
+    if (await scanIp(stored.castIP, effectivePort, 500)) return stored.castIP;
+    console.log("stored castIP not responding, re-scanning:", stored.castIP);
+    await browser.storage.local.remove('castIP');
+  }
+
   // use stored subnet first if available (fast path when server IP rarely changes)
   if (stored.subnetPrefix) {
-    const foundIp = await scanSubnet(stored.subnetPrefix, effectivePort, 300);
+    const foundIp = await scanSubnet(stored.subnetPrefix, effectivePort);
     if (foundIp) return foundIp;
   }
 
   console.log("searching for SmarterTV on common local networks...");
   const commonSubnets = ["192.168.0", "192.168.1", "192.168.2", "192.168.10", "10.0.0"];
 
-  // scan all subnets concurrently for speed
-  const results = await Promise.all(
-    commonSubnets.map(subnet => scanSubnet(subnet, effectivePort, 300))
-  );
-
-  for (let i = 0; i < results.length; i++) {
-    if (results[i]) {
-      // remember found subnet
-      await browser.storage.local.set({ subnetPrefix: commonSubnets[i] });
-      return results[i];
+  // interleave subnets so low host numbers on every subnet are probed early
+  const candidates = [];
+  for (let i = 1; i <= 254; i++) {
+    for (const subnet of commonSubnets) {
+      candidates.push(`${subnet}.${i}`);
     }
+  }
+
+  const foundIp = await scanCandidates(candidates, effectivePort);
+  if (foundIp) {
+    // remember found subnet
+    await browser.storage.local.set({ subnetPrefix: foundIp.split('.').slice(0, 3).join('.') });
+    return foundIp;
   }
 
   // nothing found - so, user has to enter IP manually, or startup server
   return null;
 }
 
-async function scanSubnet(baseIp, port, timeoutMs = 300) {
-  const promises = [];
+// bounded-concurrency probe pool: the old 1270-at-once flood made Firefox
+// queue requests past their abort timers, so even a live server was missed
+async function scanCandidates(ips, port, timeoutMs = 800, concurrency = 48) {
+  let found = null;
+  let next = 0;
+  const worker = async () => {
+    while (found === null && next < ips.length) {
+      const ip = ips[next++];
+      if (await scanIp(ip, port, timeoutMs)) {
+        found = ip;
+        return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, ips.length) }, worker));
+  return found;
+}
+
+async function scanSubnet(baseIp, port) {
+  const ips = [];
   for (let i = 1; i <= 254; i++) {
-    promises.push(scanIp(`${baseIp}.${i}`, port, timeoutMs));
+    ips.push(`${baseIp}.${i}`);
   }
-  const results = await Promise.all(promises);
-  return results.find(ip => ip !== null) || null;
+  return scanCandidates(ips, port);
 }
 
 async function scanIp(ip, port, timeoutMs = 300) {
@@ -197,12 +231,12 @@ async function download(url, fileName) {
 
 if (typeof window !== 'undefined') {
   window.SmarterTV = {
-    getConfig, play, pause, volume, seek, channel, set, discoverServer, download,
+    getConfig, play, pause, togglePause, volume, seek, channel, set, discoverServer, download,
   };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    getConfig, play, pause, volume, seek, channel, set, discoverServer, download,
+    getConfig, play, pause, togglePause, volume, seek, channel, set, discoverServer, download,
   };
 }

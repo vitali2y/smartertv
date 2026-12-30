@@ -95,9 +95,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 });
 
-browser.browserAction.onClicked.addListener((tab) => {
-  browser.tabs.executeScript(tab.id, { file: "panel/panel.js" });
-});
+// note: browserAction.onClicked never fires while default_popup is set in manifest
 
 browser.runtime.onInstalled.addListener(() => {
   SmarterTV.discoverServer().then(ip => {

@@ -10,7 +10,7 @@
     "license": {
       "name": ""
     },
-    "version": "0.5.25"
+    "version": "0.5.32"
   },
   "servers": [
     {
@@ -124,7 +124,7 @@
           {
             "name": "pause",
             "in": "path",
-            "description": "0 = pause, 1 = unpause",
+            "description": "0 = pause, 1 = unpause, 2 = toggle",
             "required": true,
             "schema": {
               "type": "integer",

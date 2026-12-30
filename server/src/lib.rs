@@ -251,11 +251,12 @@ pub async fn run_server(args: CliArgs) {
             "--force-window",
             "--fullscreen",
             "--keep-open=always",
+            // cover is a 1-frame "video": never let it EOF-pause
+            "--image-display-duration=inf",
             &cover_path, // start with cover image as splash
         ]);
 
         mpv_cmd.spawn().expect("cannot start mpv");
-        tokio::time::sleep(Duration::from_secs(2)).await;
 
         // show version splash on cover, then Control Panel hint, then auto-play
         let state_for_startup = state.clone();
@@ -306,6 +307,7 @@ pub async fn run_server(args: CliArgs) {
                 let mut st = state_for_startup.lock().await;
                 if !st.config.channels.is_empty() && !st.config.channels[0].is_empty() {
                     let (url, name) = st.config.channels[0][0].clone();
+                    st.play_file_name = name.clone();
                     let _ = st.send_mpv_command(vec!["loadfile", &url, "replace"]).await;
                     let _ = st.send_mpv_command(vec!["set", "pause", "no"]).await;
                     debug!("auto-playing first channel on Desktop: {name}");

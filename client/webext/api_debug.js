@@ -240,12 +240,12 @@ async function download(url, fileName) {
 // Expose functions globally for use in panel_debug.js
 if (typeof window !== 'undefined') {
   window.SmarterTV = {
-    getConfig, play, pause, volume, seek, channel, set, discoverServer, download,
+    getConfig, play, pause, togglePause, volume, seek, channel, set, discoverServer, download,
   };
 }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
-    getConfig, play, pause, volume, seek, channel, set, discoverServer, download,
+    getConfig, play, pause, togglePause, volume, seek, channel, set, discoverServer, download,
   };
 }

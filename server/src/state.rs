@@ -38,6 +38,7 @@ pub struct AppState {
     pub download_file_name: String,
     pub playback_positions: HashMap<String, u64>,
     pub current_playing_url: Arc<Mutex<Option<String>>>,
+    pub current_playing_name: Arc<Mutex<Option<String>>>,
     pub failed_urls: Arc<Mutex<HashSet<String>>>,
 }
 
@@ -67,16 +68,26 @@ impl AppState {
             download_file_name: String::new(),
             playback_positions: HashMap::new(),
             current_playing_url: Arc::new(Mutex::new(None)),
+            current_playing_name: Arc::new(Mutex::new(None)),
             failed_urls: Arc::new(Mutex::new(HashSet::new())),
         };
 
         let cover_path_clone = cover_path.clone();
         let socket_path_clone = socket_path.clone();
         let current_playing_url_clone = app_state.current_playing_url.clone();
+        let current_playing_name_clone = app_state.current_playing_name.clone();
         let failed_urls_clone = app_state.failed_urls.clone();
         tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(3)).await;
-            if let Ok(mut stream) = UnixStream::connect(&socket_path_clone).await {
+            // wait for mpv IPC socket (up to 5s), retrying instead of one-shot
+            let mut connected = None;
+            for _ in 0..50 {
+                if let Ok(s) = UnixStream::connect(&socket_path_clone).await {
+                    connected = Some(s);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            if let Some(mut stream) = connected {
                 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
                 let enable_cmd =
@@ -101,10 +112,16 @@ impl AppState {
                             let guard = current_playing_url_clone.lock().unwrap();
                             guard.clone()
                         };
-                        if let Some(failed_url) = current_url {
+                        let current_name = {
+                            let guard = current_playing_name_clone.lock().unwrap();
+                            guard.clone()
+                        };
+                        if let Some(failed_url) = &current_url {
                             let mut failed_urls_guard = failed_urls_clone.lock().unwrap();
                             failed_urls_guard.insert(failed_url.clone());
-                            error!("added {failed_url} to failed URLs (ignored until restart)");
+                            error!(
+                                "added {failed_url} to failed URLs - ignored until server restart"
+                            );
                         }
 
                         let cover_cmd = serde_json::json!({
@@ -114,6 +131,22 @@ impl AppState {
                             + "\n";
 
                         let _ = writer.write_all(cover_cmd.as_bytes()).await;
+                        let _ = writer.flush().await;
+
+                        // one-shot failure OSD over the restored cover: channel name
+                        // if known, otherwise URL
+                        let display = current_name
+                            .or(current_url)
+                            .unwrap_or_else(|| "stream".to_string());
+                        let fail_msg =
+                            format!("Failed to play {display} - ignored until server restart");
+                        let text_cmd = serde_json::json!({
+                            "command": ["show-text", fail_msg, "5000"]
+                        })
+                        .to_string()
+                            + "\n";
+
+                        let _ = writer.write_all(text_cmd.as_bytes()).await;
                         let _ = writer.flush().await;
                     }
                 }
@@ -170,6 +203,8 @@ impl AppState {
             }
 
             *self.current_playing_url.lock().unwrap() = Some(url.to_string());
+            *self.current_playing_name.lock().unwrap() = (!self.play_file_name.trim().is_empty())
+                .then(|| self.play_file_name.trim().to_string());
             let restore_pos = if is_video_set {
                 self.playback_positions.get(*url).copied()
             } else {
@@ -213,10 +248,14 @@ impl AppState {
         }
 
         if let ["set", "pause", pause_value] = command.as_slice() {
-            if let Some(until) = self.skip_pause_until {
-                if Instant::now() < until {
-                    debug!("ignoring pause command during channel-switch grace period");
-                    return Ok(());
+            // grace period only suppresses *pauses*; an explicit resume must
+            // always pass (it was swallowing the startup auto-play "pause no")
+            if *pause_value == "yes" {
+                if let Some(until) = self.skip_pause_until {
+                    if Instant::now() < until {
+                        debug!("ignoring pause command during channel-switch grace period");
+                        return Ok(());
+                    }
                 }
             }
 
@@ -224,6 +263,15 @@ impl AppState {
                 PlayerState::Paused
             } else {
                 PlayerState::Playing
+            };
+        }
+
+        // OK-button toggle: mpv flips its own state via `cycle pause`,
+        // we mirror it here; falls through to the generic send below
+        if let ["cycle", "pause"] = command.as_slice() {
+            self.player_state = match self.player_state {
+                PlayerState::Playing => PlayerState::Paused,
+                _ => PlayerState::Playing,
             };
         }
 
@@ -266,6 +314,7 @@ impl AppState {
             download_file_name: String::new(),
             playback_positions: HashMap::new(),
             current_playing_url: Arc::new(Mutex::new(None)),
+            current_playing_name: Arc::new(Mutex::new(None)),
             failed_urls: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -332,10 +381,13 @@ impl AppState {
             }
 
             ["set", "pause", pause_value] => {
-                if let Some(until) = self.skip_pause_until {
-                    if Instant::now() < until {
-                        debug!("ignoring pause command during channel-switch grace period");
-                        return Ok(());
+                // grace period only suppresses *pauses*, never an explicit resume
+                if *pause_value == "yes" {
+                    if let Some(until) = self.skip_pause_until {
+                        if Instant::now() < until {
+                            debug!("ignoring pause command during channel-switch grace period");
+                            return Ok(());
+                        }
                     }
                 }
 
@@ -352,6 +404,17 @@ impl AppState {
                         warn!("unsupported pause value on Android: {}", other);
                     }
                 }
+                Ok(())
+            }
+
+            ["cycle", "pause"] => {
+                let paused = self.player_state == PlayerState::Playing;
+                self.player_state = if paused {
+                    PlayerState::Paused
+                } else {
+                    PlayerState::Playing
+                };
+                crate::android::set_pause(paused).await?;
                 Ok(())
             }
 

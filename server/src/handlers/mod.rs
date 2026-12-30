@@ -90,48 +90,56 @@ pub async fn change_set(
     if max_sets == 0 {
         return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
     }
-    if direction == 1 {
-        app_state.set_index = (app_state.set_index + 1) % max_sets;
-    } else if app_state.set_index == 0 {
-        app_state.set_index = max_sets - 1;
-    } else {
-        app_state.set_index -= 1;
-    }
-    app_state.channel_index = 0;
 
-    let channel = app_state.config.channels[app_state.set_index]
-        .first()
-        .cloned();
-
-    // skip previously failed URLs (ignored until server restart)
-    if let Some((url, _name)) = &channel {
-        let failed_urls_guard = app_state.failed_urls.lock().unwrap();
-        if failed_urls_guard.contains(url) {
-            debug!("change_set: skipping previously failed URL: {url}");
-            return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+    // find the first playable channel in the target set; if the whole set
+    // failed, fall through to the next set in the same direction
+    let mut set_idx = app_state.set_index;
+    let mut next = None;
+    for _ in 0..max_sets {
+        set_idx = if direction == 1 {
+            (set_idx + 1) % max_sets
+        } else if set_idx == 0 {
+            max_sets - 1
+        } else {
+            set_idx - 1
+        };
+        for (idx, (url, name)) in app_state.config.channels[set_idx].iter().enumerate() {
+            if app_state.failed_urls.lock().unwrap().contains(url) {
+                debug!("change_set: skipping previously failed URL: {url}");
+                continue;
+            }
+            next = Some((set_idx, idx, url.clone(), name.clone()));
+            break;
         }
+        if next.is_some() {
+            break;
+        }
+        debug!("change_set: no playable channels in set {set_idx}, trying next set");
     }
 
-    if let Some((url, name)) = channel {
-        app_state
-            .send_mpv_command(vec!["loadfile", &url, "replace"])
-            .await?;
-        app_state
-            .send_mpv_command(vec!["set", "pause", "no"])
-            .await?;
+    let Some((set_idx, idx, url, name)) = next else {
+        debug!("change_set: no playable channels in any set");
+        return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+    };
 
-        // display channel name if available, otherwise URL
-        let display_name = if name.is_empty() { &url } else { &name };
-        let text = format!("Playing {}...", display_name);
-        app_state
-            .send_mpv_command(vec!["show-text", &text, "3000"])
-            .await?;
+    app_state.set_index = set_idx;
+    app_state.channel_index = idx;
+    app_state.play_file_name = name.clone();
 
-        app_state.play_file_name = name.clone();
-        app_state.player_state = PlayerState::Playing;
-    } else {
-        app_state.player_state = PlayerState::Stopped;
-    }
+    // display channel name if available, otherwise URL
+    let display_name = if name.is_empty() { url.clone() } else { name.clone() };
+    let text = format!("Playing {}...", display_name);
+
+    app_state
+        .send_mpv_command(vec!["loadfile", &url, "replace"])
+        .await?;
+    app_state
+        .send_mpv_command(vec!["set", "pause", "no"])
+        .await?;
+    app_state
+        .send_mpv_command(vec!["show-text", &text, "3000"])
+        .await?;
+
     Ok(warp::reply::json(&ApiResponse { code: Some(0) }))
 }
 
@@ -141,30 +149,40 @@ pub async fn change_channel(
     state: Arc<Mutex<AppState>>,
 ) -> Result<impl warp::Reply, anyhow::Error> {
     let mut app_state = state.lock().await;
-    let max_index = app_state.config.channels[app_state.set_index].len();
+    let channels = app_state.config.channels[app_state.set_index].clone();
+    let max_index = channels.len();
     if max_index == 0 {
         return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
     }
-    if direction == 1 {
-        app_state.channel_index = (app_state.channel_index + 1) % max_index;
-    } else if app_state.channel_index == 0 {
-        app_state.channel_index = max_index - 1;
-    } else {
-        app_state.channel_index -= 1;
-    }
 
-    let (url, name) =
-        app_state.config.channels[app_state.set_index][app_state.channel_index].clone();
-    app_state.play_file_name = name.clone();
-
-    // skip previously failed URLs (ignored until server restart)
-    {
-        let failed_urls_guard = app_state.failed_urls.lock().unwrap();
-        if failed_urls_guard.contains(&url) {
+    // step in the requested direction until a non-failed URL is found,
+    // so one click skips *all* previously failed channels
+    let mut idx = app_state.channel_index;
+    let mut next = None;
+    for _ in 0..max_index {
+        idx = if direction == 1 {
+            (idx + 1) % max_index
+        } else if idx == 0 {
+            max_index - 1
+        } else {
+            idx - 1
+        };
+        let (url, name) = channels[idx].clone();
+        if app_state.failed_urls.lock().unwrap().contains(&url) {
             debug!("change_channel: skipping previously failed URL: {url}");
-            return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+            continue;
         }
+        next = Some((idx, url, name));
+        break;
     }
+
+    let Some((idx, url, name)) = next else {
+        debug!("change_channel: no playable channel left in this set");
+        return Ok(warp::reply::json(&ApiResponse { code: Some(1) }));
+    };
+
+    app_state.channel_index = idx;
+    app_state.play_file_name = name.clone();
 
     // display channel name if available, otherwise URL
     let display_name = if name.is_empty() {
@@ -184,8 +202,6 @@ pub async fn change_channel(
         .send_mpv_command(vec!["show-text", &text, "3000"])
         .await?;
 
-    app_state.play_file_name = name;
-    app_state.player_state = PlayerState::Playing;
     Ok(warp::reply::json(&ApiResponse { code: Some(0) }))
 }
 
@@ -296,9 +312,14 @@ pub async fn play(
     app_state.config.channels[video_set_index].push((decoded_url.clone(), file_name.clone()));
     app_state.set_index = video_set_index;
     app_state.channel_index = app_state.config.channels[video_set_index].len() - 1;
+    // set before loadfile so a playback failure OSD can use this name
+    app_state.play_file_name = file_name.clone();
 
     app_state
         .send_mpv_command(vec!["loadfile", &decoded_url, "replace"])
+        .await?;
+    app_state
+        .send_mpv_command(vec!["set", "pause", "no"])
         .await?;
 
     // determine what to display: file name if provided, otherwise the URL
@@ -313,7 +334,6 @@ pub async fn play(
         .send_mpv_command(vec!["show-text", &text, "3000"])
         .await?;
 
-    app_state.play_file_name = file_name;
     app_state.player_state = PlayerState::Playing;
     Ok(warp::reply::json(&ApiResponse { code: Some(0) }))
 }
@@ -435,7 +455,7 @@ async fn refresh_video_channel_set(state: &Arc<Mutex<AppState>>, download_dir: &
     }
 }
 
-#[utoipa::path(put, path = "/pause/{pause}", params(("pause" = i32, Path, description = "0 = pause, 1 = unpause")), responses((status = 200, description = "Toggle pause", body = ApiResponse)))]
+#[utoipa::path(put, path = "/pause/{pause}", params(("pause" = i32, Path, description = "0 = pause, 1 = unpause, 2 = toggle")), responses((status = 200, description = "Toggle pause", body = ApiResponse)))]
 pub async fn pause(
     pause: i32,
     state: Arc<Mutex<AppState>>,
@@ -446,15 +466,15 @@ pub async fn pause(
         app_state.player_state
     );
 
-    let pause_val = if pause == 0 { "yes" } else { "no" };
-    app_state
-        .send_mpv_command(vec!["set", "pause", pause_val])
-        .await?;
-    app_state.player_state = if pause == 0 {
-        PlayerState::Paused
+    if pause == 2 {
+        app_state.send_mpv_command(vec!["cycle", "pause"]).await?;
     } else {
-        PlayerState::Playing
-    };
+        let pause_val = if pause == 0 { "yes" } else { "no" };
+        app_state
+            .send_mpv_command(vec!["set", "pause", pause_val])
+            .await?;
+    }
+    // player_state is updated inside send_mpv_command only when applied
 
     Ok(warp::reply::json(&ApiResponse { code: Some(0) }))
 }

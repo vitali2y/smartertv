@@ -37,8 +37,8 @@ const app = async () => {
     urlPattern: stored.urlPattern,
     activeSetupTab: 'setup', // default tab
     appVersion: '',          // will be filled from config
-    serverVersion: '',       // NEW: server version from /config
-    clientVersion: '{{VERSION}}',  // NEW: client version from build
+    serverVersion: '',       // server version from /config
+    clientVersion: '{{VERSION}}',  // client version from build
     buildMode: 'extension'   // will be updated based on build type
   };
   window.setup = new Baza(setupModel, '#setup');
@@ -69,19 +69,7 @@ const app = async () => {
     });
   });
 
-  // auto-discover server IP if not configured yet
-  if (!setup.model.castIP) {
-    try {
-      const foundIp = await SmarterTV.discoverServer(parseInt(setup.model.castPort) || 55025);
-      if (foundIp) {
-        setup.model.castIP = foundIp;
-        await browser.storage.local.set({ castIP: foundIp });
-        console.log("auto-discovered server IP:", foundIp);
-      }
-    } catch (e) {
-      console.error("auto-discovery failed:", e);
-    }
-  }
+  const CONNECT_ERR = "Failed to connect - is your smartertv server running?";
 
   // try /config immediately, retry every second for up to 10 seconds
   // so that starting the server after opening the extension still updates the About tab
@@ -92,23 +80,68 @@ const app = async () => {
     try {
       const config = await SmarterTV.getConfig();
       setup.model.serverVersion = config.version || 'unknown';
-    } catch (_) {
+      // connected again: drop a stale failure message
+      if (info.model.infoMsg === CONNECT_ERR) {
+        info.model.infoMsg = '';
+        if (!info.model.hidden) show('panel');
+      }
+    } catch (e) {
+      console.warn("tryConfig failed:", e.message);
+      if (e.message.startsWith('No server IP')) {
+        // discovery still running - not a connection failure, don't burn retries
+        setup.model.serverVersion = 'searching...';
+        return;
+      }
       if (retries++ < 10) {
         setTimeout(tryConfig, 1000);
       } else {
         setup.model.serverVersion = 'not connected';
-        showMsg("Failed to connect - is your smartertv server running?");
+        showMsg(CONNECT_ERR);
       }
     }
   };
+
+  // discover (or re-verify) the server IP; non-blocking so scanning never
+  // delays wiring the panel buttons below
+  let discovering = false;
+  const discover = async () => {
+    if (discovering) return;
+    discovering = true;
+    const ipAtStart = setup.model.castIP;
+    try {
+      const foundIp = await SmarterTV.discoverServer(parseInt(setup.model.castPort) || 55025);
+      // a manual Cast URL edit made while scanning wins over the scan result
+      if (setup.model.castIP !== ipAtStart) return;
+      if (foundIp) {
+        setup.model.castIP = foundIp;
+        await browser.storage.local.set({ castIP: foundIp });
+        console.log("auto-discovered server IP:", foundIp);
+        retries = 0;
+        tryConfig();
+      } else {
+        setup.model.serverVersion = 'not connected';
+        showMsg(CONNECT_ERR);
+      }
+    } catch (e) {
+      console.error("auto-discovery failed:", e);
+    } finally {
+      discovering = false;
+    }
+  };
+  discover();
   tryConfig();
 
+  // re-arm when the popup regains focus/visibility (server may have been
+  // started - or moved - while the panel stayed open)
+  const rearm = () => {
+    if (document.visibilityState !== 'visible') return;
+    retries = 0;
+    discover();
+    tryConfig();
+  };
+  window.addEventListener('focus', rearm);
+  document.addEventListener('visibilitychange', rearm);
 
-  let pauseStatus = true;  // assume paused by default (auto-play starts paused)
-
-  // restore pause status from storage (survives popup close/reopen)
-  const storedPause = await browser.storage.local.get({ pauseStatus: true });
-  pauseStatus = storedPause.pauseStatus === true;
 
   // actions: purely dumb remote commands
   const actions = {
@@ -116,13 +149,15 @@ const app = async () => {
 
     // back from setup button
     setupBack: async () => {
-      // recovering configuration upon back from setup
-      let stored = await browser.storage.local.get({ castIP: '', castPort: '55025', urlPattern: 'index.m3u8,index-v1-a1.m3u8,index-v1-a3.m3u8' });
-      setup.model.castIP = stored.castIP
-      setup.model.castPort = stored.castPort
-      setup.model.urlPattern = stored.urlPattern
+      // persist edits: "back" must save Cast URL/Port/Pattern, not discard them
+      await browser.storage.local.set({
+        castIP: setup.model.castIP,
+        castPort: setup.model.castPort,
+        urlPattern: setup.model.urlPattern
+      });
 
       show('panel');
+      rearm();
     },
 
     // intercept/download button
@@ -157,13 +192,9 @@ const app = async () => {
       catch (e) { console.error(e); showMsg(e.message); }
     },
 
-    // OK button toggles pause (1 = unpause, 0 = pause)
+    // OK button toggles pause server-side (no client state to desync)
     panelOk: async () => {
-      try {
-        await SmarterTV.pause(pauseStatus);
-        pauseStatus = !pauseStatus;
-        await browser.storage.local.set({ pauseStatus: pauseStatus });
-      }
+      try { await SmarterTV.togglePause(); }
       catch (e) { console.error(e); showMsg(e.message); }
     },
 
