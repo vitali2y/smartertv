@@ -13,10 +13,7 @@
  * @returns {Promise<Object>}
  */
 async function apiGet(endpoint) {
-  const ipPort = await browser.storage.local.get({ castIP: '', castPort: '55025' });
-  if (!ipPort.castIP) {
-    throw new Error('No server IP configured - please set Cast IP in Setup');
-  }
+  const ipPort = await serverAddress();
   const url = `http://${ipPort.castIP}:${ipPort.castPort}${endpoint}`;
   console.log("apiGet: url:", url);
   try {
@@ -38,10 +35,7 @@ async function apiGet(endpoint) {
  * @returns {Promise<Object>}
  */
 async function apiPut(endpoint) {
-  const ipPort = await browser.storage.local.get({ castIP: '', castPort: '55025' });
-  if (!ipPort.castIP) {
-    throw new Error('No server IP configured - please set Cast IP in Setup');
-  }
+  const ipPort = await serverAddress();
   const url = `http://${ipPort.castIP}:${ipPort.castPort}${endpoint}`;
   console.log("apiPut: url:", url);
   try {
@@ -136,7 +130,32 @@ async function set(direction) {
   return apiPut(`/set/${direction}`);
 }
 
+// single-flight discovery: concurrent callers (the panel's background scan and
+// any command issued mid-scan) share one scan instead of each starting a flood
+let discoveryInFlight = null;
 async function discoverServer(port = 55025) {
+  if (discoveryInFlight) return discoveryInFlight;
+  discoveryInFlight = scanForServer(port).finally(() => { discoveryInFlight = null; });
+  return discoveryInFlight;
+}
+
+// resolve the server address for a command (if no IP is stored yet (discovery
+// still scanning, or a stale IP was just cleared), wait for discovery to finish
+// rather than failing with "No server IP configured" - the race where a button
+// is pressed before the network rescan completes)
+async function serverAddress() {
+  const ipPort = await browser.storage.local.get({ castIP: '', castPort: '55025' });
+  if (ipPort.castIP) return ipPort;
+  const foundIp = await discoverServer();
+  if (!foundIp) {
+    throw new Error('No server IP configured - please set Cast IP in Setup');
+  }
+  await browser.storage.local.set({ castIP: foundIp });
+  ipPort.castIP = foundIp;
+  return ipPort;
+}
+
+async function scanForServer(port = 55025) {
   const stored = await browser.storage.local.get(["castIP", "subnetPrefix", "castPort"]);
 
   const effectivePort = stored.castPort || port;

@@ -139,9 +139,9 @@ pub async fn run_server(args: CliArgs) {
     debug!("loaded {} channel sets", config.channel_set_names.len());
 
     // resolving cover image
-    // We need a real file for MPV (and for the HTTP handler that serves it)
-    // If the user supplied a path we use it; otherwise we write the embedded
-    // PNG to a temporary file that lives for the duration of the process
+    // (we need a real file for MPV (and for the HTTP handler that serves it);
+    // if the user supplied a path we use it, otherwise we write the embedded
+    // PNG to a temporary file that lives for the duration of the process)
     let cover_path = if let Some(ref p) = args.cover {
         // user provided path
         p.clone()
@@ -194,6 +194,13 @@ pub async fn run_server(args: CliArgs) {
     // show the splash title and start playing the first channel
     #[cfg(feature = "android")]
     {
+        // expose failed_urls to the JNI reporter so Java-side playback
+        // failures (VideoView/mpv) are skipped by channel navigation
+        {
+            let st = state.lock().await;
+            crate::android::register_failed_urls(st.failed_urls.clone());
+        }
+
         // initialize volume from the system music stream
         if let Ok(vol) = crate::android::get_volume_percent().await {
             let mut st = state.lock().await;
@@ -204,7 +211,7 @@ pub async fn run_server(args: CliArgs) {
             );
         }
 
-        // show splash text with app name and version (short duration)
+        // show splash text with app name and version
         let splash_msg = format!("{} v{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         {
             let mut st = state.lock().await;

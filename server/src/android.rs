@@ -8,7 +8,10 @@ use jni::{
 };
 use log::{debug, error};
 use once_cell::sync::{Lazy, OnceCell};
-use std::sync::Mutex;
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex},
+};
 
 use crate::CliArgs;
 
@@ -118,6 +121,40 @@ pub extern "system" fn Java_com_smartertv_app_SmarterTVActivity_stopServerNative
     debug!("JNI stopServerNative called");
     let mut ctx = ACTIVITY_REF.lock().unwrap();
     *ctx = None; // Clear the stale context so the next start can register fresh
+}
+
+// failed_urls of the running server, registered at startup so the JNI
+// failure reporter (called from Java on VideoView errors) can record dead
+// URLs without needing the tokio runtime or the AppState lock
+static FAILED_URLS: Lazy<Mutex<Option<Arc<Mutex<HashSet<String>>>>>> =
+    Lazy::new(|| Mutex::new(None));
+
+pub fn register_failed_urls(urls: Arc<Mutex<HashSet<String>>>) {
+    *FAILED_URLS.lock().unwrap() = Some(urls);
+}
+
+#[unsafe(no_mangle)]
+#[allow(non_snake_case)]
+pub extern "system" fn Java_com_smartertv_app_SmarterTVActivity_reportFailedUrlNative(
+    mut env: JNIEnv,
+    _this: JObject,
+    url: JString,
+) {
+    let url: String = match env.get_string(&url) {
+        Ok(s) => s.into(),
+        Err(e) => {
+            error!("reportFailedUrlNative: failed to read url: {:?}", e);
+            return;
+        }
+    };
+    let failed = FAILED_URLS.lock().unwrap().clone();
+    match failed {
+        Some(failed) => {
+            failed.lock().unwrap().insert(url.clone());
+            error!("added {url} to failed URLs - ignored until restart");
+        }
+        None => debug!("reportFailedUrlNative: server not started yet, ignoring {url}"),
+    }
 }
 
 // calls Java method on the Activity with contextual error logging

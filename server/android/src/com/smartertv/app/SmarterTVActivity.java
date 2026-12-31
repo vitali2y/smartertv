@@ -41,6 +41,7 @@ public class SmarterTVActivity extends Activity {
     private boolean serverStarted = false;
     private boolean mpvFallbackTried = false;
     private boolean mpvActive = false;
+    private boolean resumed = false;
 
     static {
         System.loadLibrary("smartertv");
@@ -92,6 +93,14 @@ public class SmarterTVActivity extends Activity {
     protected void onResume() {
         super.onResume();
         applyFullscreen();
+        resumed = true;
+        if (mpvActive) {
+            // returning from the mpv fallback (e.g. Back): silence mpv and hand
+            // playback back to VideoView. Keep mpvFallbackTried so a stream that
+            // VideoView still cannot play does not bounce straight back to mpv.
+            dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
+            mpvActive = false;
+        }
         if (videoView != null && videoView.isPlaying()) {
             videoView.resume();
         }
@@ -100,6 +109,7 @@ public class SmarterTVActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         if (videoView != null && videoView.isPlaying()) {
             videoView.suspend();
         }
@@ -126,14 +136,27 @@ public class SmarterTVActivity extends Activity {
 
     public native void stopServerNative();
 
+    // tell the Rust server this URL failed so channel navigation skips it
+    public native void reportFailedUrlNative(String url);
+
     // player API
     public void playVideo(String url, String title) {
         runOnUiThread(() -> {
             try {
                 Log.d(TAG, "playVideo: URL=" + url + ", title=" + title);
                 currentTitle = title != null ? title : "";
+                currentUri = Uri.parse(url);
+
+                // mpv is the current player (VideoView failed earlier): hand the
+                // new URL to the running mpv instance - it is singleTask and its
+                // onNewIntent loads it; the hidden VideoView has no surface here
+                // and would silently do nothing, so do not reset mpvActive
+                if (mpvActive) {
+                    playVideoMpv(url, title);
+                    return;
+                }
+
                 mpvFallbackTried = false;
-                mpvActive = false;
 
                 if (videoView == null) {
                     Log.e(TAG, "playVideo: videoView is null");
@@ -141,7 +164,6 @@ public class SmarterTVActivity extends Activity {
                     return;
                 }
 
-                currentUri = Uri.parse(url);
                 videoView.setVideoURI(currentUri);
                 videoView.start();
 
@@ -149,10 +171,12 @@ public class SmarterTVActivity extends Activity {
             } catch (IllegalArgumentException e) {
                 Log.e(TAG, "playVideo: invalid URL format: " + url, e);
                 showText("Invalid URL format", 5000);
+                reportFailedUrl(url);
             } catch (Exception e) {
                 String err = mapMediaPlayerError(e);
                 Log.e(TAG, "playVideo: failed to play video: url=" + url + ", title=" + title + " => " + err, e);
                 showText(err, 5000);
+                reportFailedUrl(url);
             }
         });
     }
@@ -175,6 +199,7 @@ public class SmarterTVActivity extends Activity {
         } catch (Exception e) {
             Log.e(TAG, "playVideoMpv: failed (is is.xyz.mpv installed?)", e);
             showText("Playback failed - install mpv-android (is.xyz.mpv) for this stream", 5000);
+            reportFailedUrl(url);
         }
     }
 
@@ -245,7 +270,9 @@ public class SmarterTVActivity extends Activity {
         runOnUiThread(() -> {
             Log.d(TAG, "showText text=" + text + ", durationMs=" + durationMs);
 
-            if (overlayText != null) {
+            // when backgrounded (mpv in front) the overlay is invisible: use a
+            // Toast so feedback still reaches the user over the mpv window
+            if (overlayText != null && resumed) {
                 overlayText.setText(text);
                 overlayText.setVisibility(View.VISIBLE);
                 overlayText.removeCallbacks(hideOverlay);
@@ -288,6 +315,11 @@ public class SmarterTVActivity extends Activity {
                     showText("VideoView failed (" + err + "); trying mpv...", 3000);
                     try { videoView.stopPlayback(); } catch (Exception ignored) {}
                     playVideoMpv(currentUri.toString(), currentTitle);
+                } else if (!mpvActive && isSourceError(what, extra) && currentUri != null) {
+                    // source itself is unreachable (dead URL): record it so
+                    // next/prev navigation skips it, like the desktop mpv observer
+                    reportFailedUrl(currentUri.toString());
+                    showText(err + "\n(ignored until server restart)", 5000);
                 } else {
                     showText(err, 5000);
                 }
@@ -359,7 +391,7 @@ public class SmarterTVActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        serverStarted = false; // Reset so next start re-registers JNI context with new Activity
+        serverStarted = false; // reset so next start re-registers JNI context with new Activity
         if (videoView != null) {
             videoView.stopPlayback();
             videoView = null;
@@ -438,11 +470,28 @@ public class SmarterTVActivity extends Activity {
         });
     }
 
+    private void reportFailedUrl(String url) {
+        if (url == null || url.isEmpty()) return;
+        try {
+            reportFailedUrlNative(url);
+        } catch (Throwable t) {
+            Log.e(TAG, "reportFailedUrl: native call failed", t);
+        }
+    }
+
+    // network I/O failures mean the source is unreachable (dead URL), unlike
+    // codec/format errors which the mpv fallback may still play successfully
+    private static boolean isSourceError(int what, int extra) {
+        return what == MediaPlayer.MEDIA_ERROR_IO
+            || extra == MediaPlayer.MEDIA_ERROR_IO
+            || extra == MediaPlayer.MEDIA_ERROR_TIMED_OUT;
+    }
+
     /**
      * Maps MediaPlayer error codes to human-readable messages
      *
      * MediaPlayer.MEDIA_ERROR_UNKNOWN (what=1) with extra codes:
-     *   -1004 (MEDIA_ERROR_IO): network/I/O error (HTTP 403/404, TLS, token)
+     *   -1004 (MEDIA_ERROR_IO): network I/O error (HTTP 403/404, TLS, token)
      *   -1007 (MEDIA_ERROR_MALFORMED): malformed stream
      *   -1010 (MEDIA_ERROR_UNSUPPORTED): unsupported format/codec
      *   -110  (MEDIA_ERROR_TIMED_OUT): network timeout
@@ -452,7 +501,7 @@ public class SmarterTVActivity extends Activity {
             case MediaPlayer.MEDIA_ERROR_UNKNOWN: // 1
                 switch (extra) {
                     case MediaPlayer.MEDIA_ERROR_IO:          // -1004
-                        return "Network/I/O error (HTTP 403/404, TLS, token?)";
+                        return "Network I/O error (HTTP 403/404, TLS, token?)";
                     case MediaPlayer.MEDIA_ERROR_MALFORMED:   // -1007
                         return "Malformed stream";
                     case MediaPlayer.MEDIA_ERROR_UNSUPPORTED: // -1010
@@ -465,7 +514,7 @@ public class SmarterTVActivity extends Activity {
             case MediaPlayer.MEDIA_ERROR_SERVER_DIED: // 100
                 return "Media server died";
             case MediaPlayer.MEDIA_ERROR_IO:          // -1004 (also delivered as 'what')
-                return "Network/I/O error (HTTP 403/404, TLS, token?)";
+                return "Network I/O error (HTTP 403/404, TLS, token?)";
             case MediaPlayer.MEDIA_ERROR_MALFORMED:   // -1007
                 return "Malformed stream";
             case MediaPlayer.MEDIA_ERROR_UNSUPPORTED: // -1010

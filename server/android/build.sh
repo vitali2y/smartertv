@@ -43,8 +43,9 @@ cp sources.toml android/libs/
 
 cd android/ || exit
 
-# substitute version into manifest
-sed -i "s/{{VERSION}}/$VERSION/g" AndroidManifest.xml
+# substitute version into manifest (match any current versionName so repeated
+# local builds keep working after a prior build consumed the {{VERSION}} token)
+sed -i -E "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION\"/" AndroidManifest.xml
 # TODO: sed -i "s/{{VERSION}}/$VERSION/g" panel.pug, etc - see client/webext/build.sh
 
 # clean up previous build artifacts
